@@ -146,7 +146,7 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     ]
     df["year"]  = pd.to_numeric(df["year"],  errors="coerce")
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
-    df = df.dropna(subset=["value", "year"])
+    #df = df.dropna(subset=["value", "year"])
     return df.reset_index(drop=True)
 
 
