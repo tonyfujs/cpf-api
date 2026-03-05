@@ -1,0 +1,115 @@
+"""
+main.py
+=======
+FastAPI application exposing the GRID analysis as a REST API.
+
+Start locally:
+    uvicorn main:app --reload
+
+Endpoints
+---------
+GET /get_data?country=<ISO3>&benchmark=<income_group|region>
+"""
+from __future__ import annotations
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
+
+from utils.data_inputs import VALID_BENCHMARK_TYPES, load_data
+from utils.analysis import preprocess_data
+
+# ---------------------------------------------------------------------------
+# App & data loading
+# ---------------------------------------------------------------------------
+
+app = FastAPI(
+    title="CPF data analysis API",
+    description="Benchmarking analysis for a given country and benchmark type.",
+    version="1.0.0",
+)
+
+EXCEL_PATH = (
+    Path(__file__).parent
+    / "inputs"
+    / "GRID_Master_Yemen_U2.xlsx"
+)
+
+# Loaded once at startup – shared across all requests
+_datasets = load_data(EXCEL_PATH)
+_data: pd.DataFrame = _datasets["data"]
+_ref: pd.DataFrame = _datasets["ref"]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _serialize(obj):
+    """Recursively convert numpy/pandas types to JSON-serialisable Python types."""
+    if isinstance(obj, dict):
+        return {k: _serialize(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_serialize(i) for i in obj]
+    if isinstance(obj, pd.DataFrame):
+        return _serialize(obj.to_dict(orient="records"))
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, np.floating):
+        return None if np.isnan(obj) else float(obj)
+    if isinstance(obj, float) and np.isnan(obj):
+        return None
+    return obj
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/get_data", response_class=JSONResponse)
+def get_data(
+    country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
+    benchmark: str = Query(
+        "income_group",
+        description="Benchmark type: 'income_group' or 'region'",
+    ),
+):
+    """
+    Run the full analysis for one country.
+
+    Returns a JSON object with four keys:
+    - **tables** – raw indicator values vs. benchmark group mean
+    - **bar_chart** – percentile ranks at global best year
+    - **bar_chart_sector_means** – sector-level mean percentile ranks
+    - **graphs** – benchmarking score and world percentile rank
+    """
+    if benchmark not in VALID_BENCHMARK_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"'benchmark' must be one of {VALID_BENCHMARK_TYPES}, "
+                f"got '{benchmark}'."
+            ),
+        )
+
+    available = _data["country_code"].dropna().unique().tolist()
+    if country not in available:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Country '{country}' not found in dataset.",
+        )
+
+    try:
+        result = preprocess_data(
+            _data, _ref, country_code=country, benchmark=benchmark
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"Internal error: {exc}"
+        ) from exc
+
+    return JSONResponse(content=_serialize(result))

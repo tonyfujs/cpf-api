@@ -1,0 +1,17 @@
+[project]
+name = "grid-analysis-api"
+version = "1.0.0"
+description = "GRID benchmarking analysis FastAPI service"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.29",
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "openpyxl>=3.1",
+    "rsconnect-python>=1.22",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
