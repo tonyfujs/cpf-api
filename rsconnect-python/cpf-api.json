@@ -5,7 +5,7 @@
         "app_url": "https://w0lxdrconn01.worldbank.org/content/052b8b41-b087-43fc-bd77-5038eec47ebe/",
         "app_id": "1401",
         "app_guid": "052b8b41-b087-43fc-bd77-5038eec47ebe",
-        "title": "excel-logic-reproduction",
+        "title": "cpf-api",
         "app_mode": "python-fastapi",
         "app_store_version": 1
     }
