@@ -2,8 +2,9 @@ import sys
 sys.path.insert(0, ".")
 
 import pandas as pd
-from data_inputs import load_data
-from analysis   import preprocess_data
+from src.data_inputs import load_data, load_indicator_selection
+from src.analysis   import preprocess_data
+from src.dev        import compare_graphs_results
 
 EXCEL_PATH = "./inputs/GRID_Master_Yemen_U2.xlsx"
 
@@ -15,9 +16,14 @@ benchmark     = "income_group" # "income_group" or "region"
 ds   = load_data(EXCEL_PATH)
 data = ds["data"]
 ref  = ds["ref"]
+# Load indicators
+indicators = load_indicator_selection("./indicators.yaml")
 
 # Compute results for plotting and tables
-results = preprocess_data(data, ref, country_code=country_code, benchmark=benchmark)
+results = preprocess_data(data, ref, country_code=country_code, benchmark=benchmark, indicators=indicators)
+
+# Check results against Excel reference
+comparison = compare_graphs_results(results["graphs"], bnchmrk_path="./inputs/bchmrk.csv")
 
 # Tables output 
 
