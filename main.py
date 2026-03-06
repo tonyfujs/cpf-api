@@ -18,7 +18,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from src.data_inputs import VALID_BENCHMARK_TYPES, load_data
+from src.data_inputs import VALID_BENCHMARK_TYPES, load_data, load_indicator_selection
 from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
@@ -37,7 +37,10 @@ EXCEL_PATH = (
     / "GRID_Master_Yemen_U2.xlsx"
 )
 
+INDICATOR_SELECTION_PATH = Path(__file__).parent / "indicators.yaml"
+
 # Loaded once at startup – shared across all requests
+_indicators = load_indicator_selection(INDICATOR_SELECTION_PATH)
 _datasets = load_data(EXCEL_PATH)
 _data: pd.DataFrame = _datasets["data"]
 _ref: pd.DataFrame = _datasets["ref"]
@@ -103,7 +106,7 @@ def get_data(
 
     try:
         result = preprocess_data(
-            _data, _ref, country_code=country, benchmark=benchmark
+            _data, _ref, country_code=country, benchmark=benchmark, indicators=_indicators
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

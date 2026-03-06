@@ -167,6 +167,7 @@ def preprocess_data(
     ref: pd.DataFrame,
     country_code: str,
     benchmark: str = "income_group",
+    indicators: list[str] | None = None, 
 ) -> dict[str, pd.DataFrame]:
     """
     Run the full GRID analysis for one country and return all three output tables.
@@ -208,7 +209,14 @@ def preprocess_data(
         raise ValueError(f"Country '{country_code}' not found in reference table.")
 
     # Only process indicators that appear in the data
-    indicators = [i for i in ALL_INDICATORS if i in data["indicator_short"].unique()]
+    available = set(data["indicator_short"].unique())
+    if indicators is None:
+        indicators = [i for i in ALL_INDICATORS if i in available]
+    else:
+        missing = set(indicators) - available
+        if missing:
+            raise ValueError(f"Indicators not found in data: {missing}")
+        indicators = [i for i in indicators if i in available]  # preserves order
 
     # ── Step 2: Best years ─────────────────────────────────────────────────
     # country_best_years → Tables and Data for Graphs

@@ -29,6 +29,7 @@ load_data(filepath)             → dict{"data": ..., "ref": ...}
 
 import pandas as pd
 from pathlib import Path
+import yaml
 
 # ---------------------------------------------------------------------------
 # Indicator catalogue
@@ -63,7 +64,6 @@ INDICATOR_CATALOGUE = [
     {"short_name": "protected_land_water_area_share",          "full_name": "Percentage of terrestrial and aquatic areas that are protected",          "sector": "Environment",        "direction": "higher_is_better"},
     {"short_name": "key_ecosystems_hectares",                  "full_name": "Hectares of key ecosystems (globally)",                                   "sector": "Environment",        "direction": "higher_is_better"},
     {"short_name": "marine_protected_areas",                   "full_name": "Marine protected areas (% of territorial waters)",                        "sector": "Environment",        "direction": "higher_is_better"},
-    {"short_name": "wetlands_loss_score",                      "full_name": "Wetlands loss score",                                                     "sector": "Environment",        "direction": "lower_is_better"},
     # ── Social Development ────────────────────────────────────────────────────
     {"short_name": "civic_space_index",                        "full_name": "Civic Space Index",                                                       "sector": "Social Development", "direction": "higher_is_better"},
     {"short_name": "insecure_in_neighborhood_pct",             "full_name": "Percentage of population who feels insecure living in their neighborhood", "sector": "Social Development", "direction": "lower_is_better"},
@@ -78,6 +78,7 @@ INDICATOR_CATALOGUE = [
     {"short_name": "SDG_Water",                                "full_name": "SDG 6.4.1. Water Use Efficiency (US$/m3)",                                "sector": "Water",              "direction": "higher_is_better"},
     {"short_name": "water_availability_per_capita",            "full_name": "Availability of water resources per capita (m3 per capita per year)",     "sector": "Water",              "direction": "higher_is_better"},
     {"short_name": "freshwater_resources%",                    "full_name": "Percentage of freshwater resources",                                      "sector": "Water",              "direction": "higher_is_better"},
+    {"short_name": "wetlands_loss_score",                      "full_name": "Wetlands loss score",                                                     "sector": "Water",        "direction": "lower_is_better"},
 ]
 
 # Derived lookup structures
@@ -135,10 +136,7 @@ REGION_ABBREV = {
 REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
 
 
-# ---------------------------------------------------------------------------
 # Data sheet loader
-# ---------------------------------------------------------------------------
-
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     """
     Load indicator observations from the 'Data' sheet.
@@ -159,10 +157,7 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     #df = df.dropna(subset=["value", "year"])
     return df.reset_index(drop=True)
 
-
-# ---------------------------------------------------------------------------
 # Ref sheet loader
-# ---------------------------------------------------------------------------
 
 def load_country_reference(filepath: str | Path) -> pd.DataFrame:
     """
@@ -178,11 +173,37 @@ def load_country_reference(filepath: str | Path) -> pd.DataFrame:
     ref = ref.dropna(subset=["country_code"])
     return ref.reset_index(drop=True)
 
+# Indicator selection loader (from YAML)
+def load_indicator_selection(filepath: str | Path) -> list[str]:
+    """
+    Load a YAML file that groups indicator short_names by sector.
 
-# ---------------------------------------------------------------------------
+    The YAML structure is:
+        Agriculture:
+          - food_price_inflation
+          - ...
+        Water:
+          - ...
+
+    Returns a flat list of short_names in INDICATOR_CATALOGUE order,
+    validating each name against ALL_INDICATORS.
+
+    Raises ValueError for any unrecognised short_name.
+    """
+    with open(filepath, "r") as f:
+        selection: dict[str, list[str]] = yaml.safe_load(f)
+
+    flat = [name for names in selection.values() for name in names]
+
+    unknown = set(flat) - set(ALL_INDICATORS)
+    if unknown:
+        raise ValueError(f"Unknown indicator short_names in YAML: {unknown}")
+
+    # Preserve canonical catalogue ordering
+    selected = set(flat)
+    return [ind for ind in ALL_INDICATORS if ind in selected]
+
 # Convenience loader
-# ---------------------------------------------------------------------------
-
 def load_data(filepath: str | Path) -> dict:
     """
     Load both input sheets and return a dict with keys 'data' and 'ref'.
@@ -199,3 +220,4 @@ def load_data(filepath: str | Path) -> dict:
         "data": load_raw_data(filepath),
         "ref":  load_country_reference(filepath),
     }
+
