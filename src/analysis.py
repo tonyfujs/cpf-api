@@ -50,7 +50,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from utils.data_inputs import (
+from src.data_inputs import (
     ALL_INDICATORS,
     INCOME_GROUP_ABBREV,
     INDICATOR_DIRECTION,
@@ -59,7 +59,7 @@ from utils.data_inputs import (
     REGION_ABBREV,
     VALID_BENCHMARK_TYPES,
 )
-from utils.utils import (
+from src.utils import (
     MIN_YEAR_CUTOFF,
     benchmarking_score,
     build_percentile_rank_table,

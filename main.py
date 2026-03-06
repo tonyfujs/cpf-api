@@ -18,8 +18,8 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from utils.data_inputs import VALID_BENCHMARK_TYPES, load_data
-from utils.analysis import preprocess_data
+from src.data_inputs import VALID_BENCHMARK_TYPES, load_data
+from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
 # App & data loading
