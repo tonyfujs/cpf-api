@@ -47,7 +47,7 @@ def get_best_year_for_indicator(
 
     Rules (Notes sheet):
       1. Take the country's most recent year with data.
-      2. If ≥ 80 countries globally have data in that year → use it.
+      2. If > 80 countries globally have data (value > 0) in that year → use it.
       3. Otherwise → use the post-2010 year with the highest global coverage.
 
     Returns
@@ -63,8 +63,13 @@ def get_best_year_for_indicator(
 
     max_year = int(country_years.max())
 
-    count_max_year = ind_data[ind_data["year"] == max_year]["country_code"].nunique()
-    if count_max_year >= MIN_COUNTRIES_FOR_LATEST:
+    # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, ">0")
+    # Only counts rows with a strictly positive value — excludes NaN / blank / zero.
+    count_max_year = ind_data[
+        (ind_data["year"] == max_year) & (ind_data["value"] > 0)
+    ]["country_code"].nunique()
+    # Excel uses strict ">80", not ">=80"
+    if count_max_year > MIN_COUNTRIES_FOR_LATEST:
         return max_year
 
     # Coverage at max year is below threshold.
