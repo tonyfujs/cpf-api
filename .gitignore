@@ -1,3 +1,4 @@
-/inputs
-/utils/__pycache__
+/inputs/*
+!/inputs/GRID_Master_mock_data.xlsx
+/src/__pycache__
 launch.json
