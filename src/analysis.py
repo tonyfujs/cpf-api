@@ -363,11 +363,17 @@ def preprocess_data(
             else:
                 world_worst_corr = world_worst_raw
 
-            # Benchmarking score
+            # Benchmarking score (negated for lower_is_better to match graphs PR sign)
             b_score = (
                 benchmarking_score(country_val, bench_best, world_worst_corr, direction)
                 if bench_best is not None else np.nan
             )
+            if (
+                direction == "lower_is_better"
+                and isinstance(b_score, float)
+                and not np.isnan(b_score)
+            ):
+                b_score = -b_score
 
             graphs_rows.append({
                 "sector":             sector,
