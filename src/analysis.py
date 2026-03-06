@@ -365,6 +365,7 @@ def preprocess_data(
                 "sector":             sector,
                 "indicator_full":     full_name,
                 "indicator_short":    indicator,
+                "direction":          direction,
                 "benchmarking_score": b_score,
                 "percentile_rank":    pr_world_pct,
             })
