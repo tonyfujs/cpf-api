@@ -22,12 +22,14 @@ computed entirely from the 'Data' and 'Ref' sheets:
     "bar_chart"
         Replicates the 'Bar Chart_Global' tab.
         One row per indicator with the country's percentile rank and the mean
-        percentile rank for each income group (HIC/LMI/UMI/LIC) and the LCN
-        region, computed at the global best year (year with most country coverage).
+        percentile rank for each income group (HIC/LMI/UMI/LIC) and the
+        selected country's own region, computed at the global best year (year
+        with most country coverage).
 
         Columns: sector, indicator_short, indicator_full, global_best_year,
                  country_pr,
-                 mean_pr_HIC, mean_pr_LMI, mean_pr_UMI, mean_pr_LIC, mean_pr_LCN
+                 mean_pr_HIC, mean_pr_LMI, mean_pr_UMI, mean_pr_LIC,
+                 mean_pr_<region_abbrev>  (e.g. mean_pr_LCN, mean_pr_EAP …)
 
         Also returned under key "bar_chart_sector_means":
         sector-level means of the PR columns (× 100 scale).
@@ -57,6 +59,7 @@ from src.data_inputs import (
     INDICATOR_FULLNAME,
     INDICATOR_SECTOR,
     REGION_ABBREV,
+    REGION_FULL_TO_ABBREV,
     VALID_BENCHMARK_TYPES,
 )
 from src.utils import (
@@ -192,6 +195,7 @@ def preprocess_data(
     classification = get_country_classification(ref, country_code)
     region         = classification["region"]
     income_group   = classification["income_group"]
+    region_abbrev  = REGION_FULL_TO_ABBREV.get(region, "REGION")
 
     if benchmark == "region":
         bench_col   = "region"
@@ -298,14 +302,14 @@ def preprocess_data(
                         round(mean_pr / 100, 6) if mean_pr is not None else None
                     )
 
-                # LCN region mean PR (0–1 scale)
-                lcn_mean = group_mean_percentile(
+                # Selected country's region mean PR (0–1 scale)
+                region_mean = group_mean_percentile(
                     pr_with_groups["percentile_rank"],
                     pr_with_groups["region"],
-                    REGION_ABBREV["LCN"],
+                    region,
                 )
-                group_pr_cols["mean_pr_LCN"] = (
-                    round(lcn_mean / 100, 6) if lcn_mean is not None else None
+                group_pr_cols[f"mean_pr_{region_abbrev}"] = (
+                    round(region_mean / 100, 6) if region_mean is not None else None
                 )
 
                 bar_chart_rows.append({
@@ -381,7 +385,7 @@ def preprocess_data(
 
     # Sector-level mean rows for bar chart (values × 100 scale for readability)
     bar_pr_cols = ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
-                   "mean_pr_LIC", "mean_pr_LCN", "country_pr"]
+                   "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr"]
     sector_mean_rows = []
     if not df_bar.empty:
         for sect, grp in df_bar.groupby("sector"):

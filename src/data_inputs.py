@@ -119,10 +119,20 @@ INCOME_GROUP_ABBREV = {
     "LIC": "Low income",
 }
 
-# LCN = Latin America & Caribbean (the one region shown in Bar Chart_Global)
+# World Bank region abbreviations used as column headers in Bar Chart_Global sheet
 REGION_ABBREV = {
+    "EAP": "East Asia & Pacific",
+    "ECA": "Europe & Central Asia",
     "LCN": "Latin America & Caribbean",
+    "MNA": "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
+    "NAC": "North America",
+    "SAS": "South Asia",
+    "SSA": "Sub-Saharan Africa",
+    "SSA_EX": "Sub-Saharan Africa (excluding high income)",
 }
+
+# Reverse lookup: full region name → abbreviation
+REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
 
 
 # ---------------------------------------------------------------------------
