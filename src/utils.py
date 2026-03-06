@@ -155,19 +155,26 @@ def directional_percentile_rank(
     values: pd.Series,
     target: float,
     direction: str,
-) -> float:
+) -> tuple[float, float]:
     """
-    Excel: IF(LEFT(col_header, 1) = "*", 1 − PERCENTRANK.INC(…), PERCENTRANK.INC(…))
+    Returns two percentile rank variants that mirror two Excel formulas:
 
-    direction = "lower_is_better"  → rank is inverted (low raw value = high rank)
-    direction = "higher_is_better" → standard rank
+    bar_pr   (bar_chart / bar_chart_sector_means):
+        IF(LEFT(col,1)="*", 1 − PERCENTRANK.INC(…), PERCENTRANK.INC(…))
+        → "lower_is_better": 1 − raw   (result in [0, 1])
 
-    Returns a value in [0, 1] where 1 = best performance.
+    graphs_pr (graphs / Data for Graphs):
+        IF(LEFT(col,1)="*", −PERCENTRANK.INC(…), PERCENTRANK.INC(…))
+        → "lower_is_better": −raw      (result in [−1, 0])
+
+    For "higher_is_better" both values equal PERCENTRANK.INC (standard rank).
     """
     raw = percentile_rank_inc(values, target)
     if np.isnan(raw):
-        return np.nan
-    return (1.0 - raw) if direction == "lower_is_better" else raw
+        return np.nan, np.nan
+    if direction == "lower_is_better":
+        return (1.0 - raw), (-raw)
+    return raw, raw
 
 
 # ---------------------------------------------------------------------------
@@ -310,13 +317,13 @@ def build_percentile_rank_table(
             continue
 
         for cc, val in country_vals.items():
-            pr = directional_percentile_rank(country_vals, val, direction)
+            bar_pr, _ = directional_percentile_rank(country_vals, val, direction)
             records.append({
                 "country_code":    cc,
                 "indicator_short": indicator,
                 "year":            year,
                 "value":           val,
-                "percentile_rank": pr,
+                "percentile_rank": bar_pr,
             })
 
     return pd.DataFrame(records)

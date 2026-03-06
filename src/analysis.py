@@ -333,9 +333,9 @@ def preprocess_data(
         if country_val is not None and not pool_df.empty:
             all_vals = pool_df["value"]
 
-            # PR vs world (0–100 scale)
-            pr_world = directional_percentile_rank(all_vals, country_val, direction)
-            pr_world_pct = round(pr_world * 100, 1) if not np.isnan(pr_world) else None
+            # PR vs world (−100–100 scale for graphs; negative when lower_is_better)
+            _, pr_world_graphs = directional_percentile_rank(all_vals, country_val, direction)
+            pr_world_pct = round(pr_world_graphs * 100, 1) if not np.isnan(pr_world_graphs) else None
 
             # Benchmark group best value
             group_vals = pool_df.loc[
