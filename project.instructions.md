@@ -89,6 +89,8 @@ The API is deployed to **Posit Connect** using `rsconnect-python`. Deployment me
 
 See `QUESTIONS.md` for documented discrepancies between the Python output and the original Excel calculations. The main known issue concerns `best_year_global`: counting empty cells in coverage may produce slightly different year selections than the Excel equivalent.
 
+See `docs/excel-logic.md` for a full reference of the Excel workbook structure, sheet inventory, and formula logic. This is the primary resource for understanding the source calculations without opening the Excel file.
+
 ## Guidelines
 
 - **Preserve Excel parity**: every formula in `utils.py` must match its Excel counterpart exactly. When in doubt, consult the Notes sheet of the Excel file or `QUESTIONS.md`.
