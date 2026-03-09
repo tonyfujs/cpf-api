@@ -6,3 +6,5 @@ CAUTION: This is computed on all indicators, independently of the indicators sel
 
 * `civic_space_index` percentile rank discrepancy
    Try fixing with https://github.com/WB-DECIS/cpf-api/pull/4 Modifying utils.py on line 66
+
+#

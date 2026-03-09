@@ -122,14 +122,14 @@ INCOME_GROUP_ABBREV = {
 
 # World Bank region abbreviations used as column headers in Bar Chart_Global sheet
 REGION_ABBREV = {
-    "EAP": "East Asia & Pacific",
-    "ECA": "Europe & Central Asia",
+    "EAS": "East Asia & Pacific",
+    "ECS": "Europe & Central Asia",
     "LCN": "Latin America & Caribbean",
-    "MNA": "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
+    "MEA": "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
     "NAC": "North America",
     "SAS": "South Asia",
-    "SSA": "Sub-Saharan Africa",
-    "SSA_EX": "Sub-Saharan Africa (excluding high income)",
+    "SSF": "Sub-Saharan Africa"#,
+    #"SSA_EX": "Sub-Saharan Africa (excluding high income)",
 }
 
 # Reverse lookup: full region name → abbreviation
