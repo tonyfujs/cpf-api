@@ -128,8 +128,8 @@ REGION_ABBREV = {
     "MEA": "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
     "NAC": "North America",
     "SAS": "South Asia",
-    "SSF": "Sub-Saharan Africa"#,
-    #"SSA_EX": "Sub-Saharan Africa (excluding high income)",
+    "SSF": "Sub-Saharan Africa",
+    "SSA": "Sub-Saharan Africa (excluding high income)",
 }
 
 # Reverse lookup: full region name → abbreviation
