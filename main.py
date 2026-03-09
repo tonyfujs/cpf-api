@@ -18,7 +18,13 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from src.data_inputs import VALID_BENCHMARK_TYPES, load_data, load_indicator_selection
+from src.data_inputs import (
+    VALID_BENCHMARK_TYPES,
+    INDICATOR_CATALOGUE,
+    REGION_ABBREV,
+    load_data,
+    load_indicator_selection,
+)
 from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
@@ -116,3 +122,29 @@ def get_data(
         ) from exc
 
     return JSONResponse(content=_serialize(result))
+
+
+@app.get("/indicators", response_class=JSONResponse)
+def get_indicators():
+    """
+    Return the indicator catalogue as a list of records with
+    ``short_name`` and ``full_name`` columns (ingestible as a DataFrame).
+    """
+    records = [
+        {"short_name": ind["short_name"], "full_name": ind["full_name"]}
+        for ind in INDICATOR_CATALOGUE
+    ]
+    return JSONResponse(content=records)
+
+
+@app.get("/regions", response_class=JSONResponse)
+def get_regions():
+    """
+    Return the region abbreviation table as a list of records with
+    ``region_id`` and ``region_name`` columns (ingestible as a DataFrame).
+    """
+    records = [
+        {"region_id": abbrev, "region_name": name}
+        for abbrev, name in REGION_ABBREV.items()
+    ]
+    return JSONResponse(content=records)
