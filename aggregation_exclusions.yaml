@@ -1,0 +1,13 @@
+# aggregation_exclusions.yaml
+# ----------------------------
+# Indicators listed here are included in per-indicator outputs (bar_chart,
+# graphs, tables) but are EXCLUDED from sector-level aggregate calculations
+# (bar_chart_sector_means).
+#
+# Use the short_name from INDICATOR_CATALOGUE.
+# Add new entries under the relevant sector whenever an indicator should not
+# contribute to its sector's aggregate bar.
+
+Climate change:
+  - total_ghg_emissions            # absolute emissions — not comparable across country sizes
+  - ghg_excl_lulucf_per_capita_tco2e  # per-capita variant already captured separately

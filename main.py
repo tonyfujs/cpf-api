@@ -22,6 +22,7 @@ from src.data_inputs import (
     VALID_BENCHMARK_TYPES,
     INDICATOR_CATALOGUE,
     REGION_ABBREV,
+    load_aggregation_exclusions,
     load_data,
     load_indicator_selection,
 )
@@ -44,9 +45,11 @@ EXCEL_PATH = (
 )
 
 INDICATOR_SELECTION_PATH = Path(__file__).parent / "indicators.yaml"
+AGGREGATION_EXCLUSIONS_PATH = Path(__file__).parent / "aggregation_exclusions.yaml"
 
 # Loaded once at startup – shared across all requests
 _indicators = load_indicator_selection(INDICATOR_SELECTION_PATH)
+_aggregation_exclusions = load_aggregation_exclusions(AGGREGATION_EXCLUSIONS_PATH)
 _datasets = load_data(EXCEL_PATH)
 _data: pd.DataFrame = _datasets["data"]
 _ref: pd.DataFrame = _datasets["ref"]
@@ -112,7 +115,8 @@ def get_data(
 
     try:
         result = preprocess_data(
-            _data, _ref, country_code=country, benchmark=benchmark, indicators=_indicators
+            _data, _ref, country_code=country, benchmark=benchmark,
+            indicators=_indicators, aggregation_exclusions=_aggregation_exclusions,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

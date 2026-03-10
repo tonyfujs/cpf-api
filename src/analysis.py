@@ -167,17 +167,23 @@ def preprocess_data(
     ref: pd.DataFrame,
     country_code: str,
     benchmark: str = "income_group",
-    indicators: list[str] | None = None, 
+    indicators: list[str] | None = None,
+    aggregation_exclusions: set[str] | None = None,
 ) -> dict[str, pd.DataFrame]:
     """
     Run the full GRID analysis for one country and return all three output tables.
 
     Parameters
     ----------
-    data         : tidy DataFrame from load_raw_data()
-    ref          : reference DataFrame from load_country_reference()
-    country_code : ISO-3 code of the focal country (e.g. "PER")
-    benchmark    : "income_group" (default) or "region"
+    data                    : tidy DataFrame from load_raw_data()
+    ref                     : reference DataFrame from load_country_reference()
+    country_code            : ISO-3 code of the focal country (e.g. "PER")
+    benchmark               : "income_group" (default) or "region"
+    aggregation_exclusions  : set of indicator short_names to exclude from
+                              sector-level aggregate means (bar_chart_sector_means)
+                              while still including them in per-indicator outputs.
+                              Load from aggregation_exclusions.yaml via
+                              load_aggregation_exclusions().
 
     Returns
     -------
@@ -390,7 +396,13 @@ def preprocess_data(
 
     df_tables    = _to_df(tables_rows,    ["sector", "indicator_short"])
     df_graphs    = _to_df(graphs_rows,    ["sector", "indicator_full"])
-    df_bar       = _to_df(bar_chart_rows, ["sector", "indicator_short"])
+
+    # Excluded indicators are removed from bar_chart entirely (and therefore
+    # also from the sector-level aggregates derived from it).
+    _agg_excluded = aggregation_exclusions or set()
+    df_bar = _to_df(bar_chart_rows, ["sector", "indicator_short"])
+    if not df_bar.empty and _agg_excluded:
+        df_bar = df_bar[~df_bar["indicator_short"].isin(_agg_excluded)].reset_index(drop=True)
 
     # Sector-level mean rows for bar chart (values × 100 scale for readability)
     bar_pr_cols = ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",

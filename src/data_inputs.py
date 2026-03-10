@@ -203,6 +203,34 @@ def load_indicator_selection(filepath: str | Path) -> list[str]:
     selected = set(flat)
     return [ind for ind in ALL_INDICATORS if ind in selected]
 
+def load_aggregation_exclusions(filepath: str | Path) -> set[str]:
+    """
+    Load a YAML file that lists indicator short_names to exclude from
+    sector-level aggregate calculations (bar_chart_sector_means).
+
+    The YAML structure mirrors indicators.yaml:
+        Climate change:
+          - total_ghg_emissions
+          - ...
+
+    Returns a flat set of short_names.
+    Raises ValueError for any unrecognised short_name.
+    """
+    with open(filepath, "r") as f:
+        raw: dict[str, list[str]] = yaml.safe_load(f)
+
+    if not raw:
+        return set()
+
+    flat = [name for names in raw.values() for name in names]
+
+    unknown = set(flat) - set(ALL_INDICATORS)
+    if unknown:
+        raise ValueError(f"Unknown indicator short_names in aggregation_exclusions: {unknown}")
+
+    return set(flat)
+
+
 # Convenience loader
 def load_data(filepath: str | Path) -> dict:
     """
