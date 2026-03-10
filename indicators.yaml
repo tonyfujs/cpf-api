@@ -9,7 +9,6 @@ Agriculture:
   - ipc_phase3_plus_population
   - agrifood_ghg_emissions_co2e
   - stunting_height_for_age_pct
-  - crops_and_livestock_products_rice
   - crops_and_livestock_products_cereals
   - cereal_yield
   - "population%_unable_to_afford_health_ diet"
@@ -28,6 +27,7 @@ Environment:
   - protected_land_water_area_share
   - key_ecosystems_hectares
   - marine_protected_areas
+  - tree_cover_loss
 
 Social Development:
   - civic_space_index
@@ -42,5 +42,4 @@ Water:
   - safely_managed_sanitation_pct
   - SDG_Water
   - water_availability_per_capita
-  - "freshwater_resources%"
   - wetlands_loss_score
