@@ -96,9 +96,7 @@ def get_global_best_year(
     ind_data = data[data["indicator_short"] == indicator]
     if ind_data.empty:
         return 
-    # Trying to match Excel results
-    coverage = data.groupby("year").size()
-    #coverage = ind_data.groupby("year")["country_code"].nunique()
+    coverage = ind_data.groupby("year")["country_code"].nunique()
     best_global_year = int(coverage.idxmax())
     return best_global_year
 
