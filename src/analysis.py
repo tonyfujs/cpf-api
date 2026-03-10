@@ -396,24 +396,24 @@ def preprocess_data(
 
     df_tables    = _to_df(tables_rows,    ["sector", "indicator_short"])
     df_graphs    = _to_df(graphs_rows,    ["sector", "indicator_full"])
-
-    # Excluded indicators are removed from bar_chart entirely (and therefore
-    # also from the sector-level aggregates derived from it).
-    _agg_excluded = aggregation_exclusions or set()
     df_bar = _to_df(bar_chart_rows, ["sector", "indicator_short"])
-    if not df_bar.empty and _agg_excluded:
-        df_bar = df_bar[~df_bar["indicator_short"].isin(_agg_excluded)].reset_index(drop=True)
 
     # Sector-level mean rows for bar chart (values × 100 scale for readability)
+    # Excluded indicators are filtered out only from the sector-level aggregates
+    _agg_excluded = aggregation_exclusions or set()
     bar_pr_cols = ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
                    "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr"]
     sector_mean_rows = []
     if not df_bar.empty:
         for sect, grp in df_bar.groupby("sector"):
+            # Filter out excluded indicators for this sector's mean calculation
+            grp_included = grp[~grp["indicator_short"].isin(_agg_excluded)]
+            if grp_included.empty:
+                continue
             row = {"sector": sect}
             for col in bar_pr_cols:
-                if col in grp.columns:
-                    vals = pd.to_numeric(grp[col], errors="coerce").dropna()
+                if col in grp_included.columns:
+                    vals = pd.to_numeric(grp_included[col], errors="coerce").dropna()
                     row[col] = round(float(vals.mean() * 100), 2) if not vals.empty else None
             sector_mean_rows.append(row)
 
