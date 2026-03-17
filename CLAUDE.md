@@ -93,10 +93,282 @@ See `QUESTIONS.md` for documented discrepancies between the Python output and th
 
 See `docs/excel-logic.md` for a full reference of the Excel workbook structure, sheet inventory, and formula logic. This is the primary resource for understanding the source calculations without opening the Excel file.
 
+## Unit Testing
+
+### Test Infrastructure
+
+Add test dependencies to a `requirements-dev.txt`:
+
+```
+pytest>=8.0
+pytest-cov>=5.0
+httpx>=0.27
+```
+
+`httpx` is required by FastAPI's `TestClient` (Starlette 0.37+ default transport). Install with:
+
+```bash
+uv pip install -r requirements-dev.txt
+```
+
+### Directory Structure
+
+```
+tests/
+    conftest.py              # Shared fixtures: sample DataFrames, ref tables
+    test_utils.py            # Pure function tests (highest priority)
+    test_analysis.py         # Orchestration tests with synthetic data
+    test_main.py             # API endpoint tests via TestClient
+    test_data_inputs.py      # Catalogue validation, YAML loader tests
+```
+
+### Running Tests
+
+```bash
+# Run all tests
+pytest
+
+# Run with coverage
+pytest --cov=src --cov=main --cov-report=term-missing
+
+# Run a specific file
+pytest tests/test_utils.py
+
+# Run a single test
+pytest tests/test_utils.py::test_percentile_rank_inc_basic -v
+
+# Filter by keyword
+pytest -k "benchmarking_score"
+```
+
+### Fixture Strategy
+
+The Excel file is gitignored and **must never be required by tests**. All test data is constructed programmatically as pandas DataFrames matching the schemas of `load_raw_data()` and `load_country_reference()`.
+
+**Core fixture pattern** (`tests/conftest.py`):
+
+```python
+import pandas as pd
+import pytest
+
+@pytest.fixture
+def sample_data():
+    """
+    Minimal tidy DataFrame matching load_raw_data() schema.
+    3 countries, 2 indicators, 2 years — enough to exercise
+    best-year logic, percentile rank, and benchmarking score.
+    """
+    rows = [
+        ("Env", "Full A", "ind_a", "AAA", "Alpha", 2018, 10.0, "Region1", "High income"),
+        ("Env", "Full A", "ind_a", "BBB", "Beta",  2018, 20.0, "Region1", "Low income"),
+        ("Env", "Full A", "ind_a", "CCC", "Gamma", 2018, 30.0, "Region2", "Low income"),
+        ("Env", "Full A", "ind_a", "AAA", "Alpha", 2015, 8.0,  "Region1", "High income"),
+        ("Env", "Full A", "ind_a", "BBB", "Beta",  2015, 18.0, "Region1", "Low income"),
+        ("Water", "Full B", "ind_b", "AAA", "Alpha", 2019, 5.0,  "Region1", "High income"),
+        ("Water", "Full B", "ind_b", "BBB", "Beta",  2019, 15.0, "Region1", "Low income"),
+        ("Water", "Full B", "ind_b", "CCC", "Gamma", 2019, 25.0, "Region2", "Low income"),
+    ]
+    return pd.DataFrame(rows, columns=[
+        "sector", "indicator", "indicator_short", "country_code",
+        "country", "year", "value", "region", "income_group",
+    ])
+
+@pytest.fixture
+def sample_ref():
+    """Minimal reference DataFrame matching load_country_reference() schema."""
+    return pd.DataFrame([
+        {"country_code": "AAA", "country_name": "Alpha", "region": "Region1", "income_group": "High income"},
+        {"country_code": "BBB", "country_name": "Beta",  "region": "Region1", "income_group": "Low income"},
+        {"country_code": "CCC", "country_name": "Gamma", "region": "Region2", "income_group": "Low income"},
+    ])
+```
+
+**Fixture design principles:**
+
+- Keep fixtures small (3–5 countries, 2–3 indicators, 2–3 years). Every value should be hand-chosen so expected output can be computed on paper.
+- Always include both a `"higher_is_better"` and a `"lower_is_better"` indicator to cover direction-flip logic.
+- Include at least two distinct `region` and `income_group` values so group-mean functions have non-trivial input.
+- For the `">2010"` fallback path, create a fixture where the country's max year has ≤80 countries with data (threshold is strict `> 80`).
+- For `analysis.py` integration tests, prefer using real indicator short names from `INDICATOR_CATALOGUE` (e.g., `"cereal_yield"`, `"water_stress_withdrawal_ratio"`) so catalogue lookups work without mocking.
+
+### Testing Patterns by Layer
+
+#### 1. `test_utils.py` — Pure Functions (Highest Priority)
+
+Test with exact hand-computed expected values. These are the most valuable tests because every formula must match Excel exactly.
+
+```python
+from src.utils import percentile_rank_inc, directional_percentile_rank, benchmarking_score
+
+def test_percentile_rank_inc_basic():
+    vals = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+    assert percentile_rank_inc(vals, 1.0) == 0.0      # min
+    assert percentile_rank_inc(vals, 5.0) == 1.0      # max
+    assert percentile_rank_inc(vals, 3.0) == 0.5      # median
+
+def test_percentile_rank_inc_single_value():
+    assert percentile_rank_inc(pd.Series([42.0]), 42.0) == 0.0
+
+def test_percentile_rank_inc_empty():
+    assert np.isnan(percentile_rank_inc(pd.Series([], dtype=float), 1.0))
+
+def test_directional_lower_is_better_inverts():
+    vals = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0])
+    raw = percentile_rank_inc(vals, 2.0)                    # 0.25
+    inv = directional_percentile_rank(vals, 2.0, "lower_is_better")
+    assert inv == pytest.approx(1.0 - raw)                  # 0.75
+
+def test_benchmarking_score_midpoint():
+    score = benchmarking_score(
+        country_value=50.0, benchmark_best=100.0,
+        world_worst_corrected=0.0, direction="higher_is_better",
+    )
+    assert score == pytest.approx(0.5)
+
+def test_benchmarking_score_nan_on_missing():
+    assert np.isnan(benchmarking_score(None, 1.0, 0.0, "higher_is_better"))
+```
+
+**Edge case coverage table** — every function in `utils.py` must cover these:
+
+| Function | Required edge cases |
+|---|---|
+| `percentile_rank_inc` | empty series, single element, NaN values in series, target outside range, duplicate values |
+| `directional_percentile_rank` | both direction values, NaN propagation from empty input |
+| `benchmarking_score` | zero denominator → NaN, None inputs → NaN, score exactly 0 and 1, score outside [0,1] → NaN |
+| `compute_world_worst_corrected` | world worst already on correct side, world worst needs capping, both directions |
+| `get_best_year_for_indicator` | no data → None, >80 countries → year, ≤80 countries → `">2010"` |
+| `get_global_best_year` | empty data → None, single year, multiple years with different coverage |
+| `get_country_value` | year=None → None, year=`">2010"` → None, valid lookup, missing country |
+| `get_country_classification` | known country, unknown country → `{region: None, income_group: None}` |
+| `group_mean_percentile` | no matching group → None, single-member group, NaN values in series |
+| `build_percentile_rank_table` | `">2010"` year skipped, None year skipped, normal year processed |
+
+#### 2. `test_analysis.py` — Orchestration
+
+Test `preprocess_data` end-to-end with synthetic fixtures. Focus on output shape and key invariants rather than exact values (exact values are validated at the `utils.py` level).
+
+```python
+def test_preprocess_data_returns_four_keys(sample_data, sample_ref):
+    result = preprocess_data(sample_data, sample_ref, "AAA", "income_group")
+    assert set(result.keys()) == {"tables", "bar_chart", "bar_chart_sector_means", "graphs"}
+
+def test_preprocess_data_tables_has_expected_columns(sample_data, sample_ref):
+    result = preprocess_data(sample_data, sample_ref, "AAA", "income_group")
+    tables = result["tables"]
+    assert "indicator_short" in tables.columns
+    assert "country_value" in tables.columns
+```
+
+#### 3. `test_main.py` — API Endpoints
+
+Patch module-level `_data` and `_ref` to avoid Excel dependency:
+
+```python
+from unittest.mock import patch
+
+@pytest.fixture
+def client(sample_data, sample_ref):
+    with patch("main._data", sample_data), \
+         patch("main._ref", sample_ref), \
+         patch("main._indicators", ["cereal_yield"]), \
+         patch("main._aggregation_exclusions", set()):
+        from fastapi.testclient import TestClient
+        from main import app
+        yield TestClient(app)
+
+def test_get_data_returns_200(client):
+    resp = client.get("/get_data", params={"country": "AAA", "benchmark": "income_group"})
+    assert resp.status_code == 200
+```
+
+Test `_serialize()` directly for type conversion edge cases:
+
+```python
+def test_serialize_nan():
+    from main import _serialize
+    assert _serialize(float("nan")) is None
+
+def test_serialize_numpy_int():
+    from main import _serialize
+    assert _serialize(np.int64(42)) == 42
+    assert isinstance(_serialize(np.int64(42)), int)
+```
+
+#### 4. `test_data_inputs.py` — Catalogue Validation
+
+Validate structural integrity of constants without the Excel file:
+
+```python
+from src.data_inputs import INDICATOR_CATALOGUE, INDICATOR_DIRECTION, ALL_INDICATORS
+
+def test_catalogue_has_36_indicators():
+    assert len(INDICATOR_CATALOGUE) == 36
+
+def test_every_indicator_has_valid_direction():
+    for ind in INDICATOR_CATALOGUE:
+        assert ind["direction"] in {"higher_is_better", "lower_is_better"}
+
+def test_derived_dicts_consistent_with_catalogue():
+    for ind in INDICATOR_CATALOGUE:
+        assert INDICATOR_DIRECTION[ind["short_name"]] == ind["direction"]
+```
+
+Test YAML loaders with `tmp_path`:
+
+```python
+def test_load_indicator_selection_rejects_unknown(tmp_path):
+    p = tmp_path / "bad.yaml"
+    p.write_text("Fake:\n  - nonexistent_indicator\n")
+    with pytest.raises(ValueError, match="Unknown indicator"):
+        load_indicator_selection(p)
+```
+
+### Handling NaN, None, and Sentinel Values
+
+This codebase uses three distinct "missing" representations. Tests must handle each correctly:
+
+| Representation | Where used | Assert with |
+|---|---|---|
+| `None` | `get_country_value`, `get_best_year_for_indicator`, `group_mean_percentile` when no data | `assert result is None` |
+| `np.nan` | `percentile_rank_inc` on empty input, `benchmarking_score` on missing inputs | `assert np.isnan(result)` |
+| `">2010"` (string) | `get_best_year_for_indicator` fallback sentinel | `assert result == ">2010"` |
+
+Always use `pytest.approx` for floating-point comparisons:
+
+```python
+assert result == pytest.approx(0.75, abs=1e-9)
+```
+
+### Excel Parity Verification
+
+The strongest regression tests encode known Excel cell values. When you have access to the Excel file, extract reference values and hard-code them:
+
+```python
+def test_percentile_rank_matches_excel():
+    """
+    Excel reference: Bar Chart_Global!F12 for cereal_yield, year 2018.
+    PERCENTRANK.INC over 147 countries yields 0.589041... for PER.
+    """
+    vals = pd.Series([...])  # extracted values from Excel
+    assert percentile_rank_inc(vals, 4500.0) == pytest.approx(0.589041, abs=1e-4)
+```
+
+Even 5–10 such reference-value tests across key functions provides strong regression protection. Store reference values as comments or in `tests/fixtures/` as small CSVs (never the full Excel file).
+
+### Coverage Expectations
+
+| Module | Target | Rationale |
+|---|---|---|
+| `src/utils.py` | 95%+ | Pure functions, fully testable, highest value |
+| `src/analysis.py` | 80%+ | Integration-level; focus on happy path + error paths |
+| `main.py` | 85%+ | Endpoint responses + `_serialize` edge cases |
+| `src/data_inputs.py` | 70%+ | Constants trivially covered; loaders need tmp-file or mock tests |
+
 ## Guidelines for AI Assistants
 
 - **Preserve Excel parity**: every formula in `utils.py` must match its Excel counterpart exactly. When in doubt, consult the Notes sheet of the Excel file or `QUESTIONS.md`.
 - **Keep layers separate**: `utils.py` must remain pure (no pandas I/O, no file paths). `data_inputs.py` must not perform analysis logic.
-- **No tests exist yet**: `src/example_usage.py` is the only informal validation. When adding new logic, verify output against the corresponding Excel sheet before committing.
+- **Write tests for new logic**: follow the patterns in the [Unit Testing](#unit-testing) section. Every new function in `utils.py` needs edge-case coverage. Verify output against the corresponding Excel sheet before committing.
 - **JSON serialization**: all numpy/pandas types must pass through `_serialize()` in `main.py` before being returned from the API. Extend that function if new types are introduced.
 - **The inputs folder is gitignored**: never commit the Excel file. It must be present locally for the app to start.
