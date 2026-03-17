@@ -12,6 +12,10 @@ dependencies = [
     "rsconnect-python>=1.22",
 ]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
