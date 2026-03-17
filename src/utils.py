@@ -30,6 +30,11 @@ import pandas as pd
 # ---------------------------------------------------------------------------
 MIN_COUNTRIES_FOR_LATEST = 80    # threshold for using country's max year
 MIN_YEAR_CUTOFF          = 2010  # fallback: must be after this year
+BEST_YEAR_SENTINEL       = ">2010"  # returned when no valid single year exists
+
+# Direction labels (used across the codebase)
+LOWER_IS_BETTER  = "lower_is_better"
+HIGHER_IS_BETTER = "higher_is_better"
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +82,7 @@ def get_best_year_for_indicator(
     # which in Excel means "average over all years strictly greater than 2010".
     # The ">2010" sentinel tells the caller to average all post-2010 observations
     # for both the focal country and the comparison pool.
-    return ">2010"
+    return BEST_YEAR_SENTINEL
 
 
 def get_global_best_year(
@@ -95,10 +100,9 @@ def get_global_best_year(
     """
     ind_data = data[data["indicator_short"] == indicator]
     if ind_data.empty:
-        return 
+        return None
     coverage = ind_data.groupby("year")["country_code"].nunique()
-    best_global_year = int(coverage.idxmax())
-    return best_global_year
+    return int(coverage.idxmax())
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +121,7 @@ def get_country_value(
     Returns the mean indicator value for the country in the given year,
     or None if no matching rows exist.
     """
-    if year is None or year == ">2010":
+    if year is None or year == BEST_YEAR_SENTINEL:
         return None
     mask = (
         (data["indicator_short"] == indicator)
@@ -165,7 +169,7 @@ def directional_percentile_rank(
     raw = percentile_rank_inc(values, target)
     if np.isnan(raw):
         return np.nan
-    return (1.0 - raw) if direction == "lower_is_better" else raw
+    return (1.0 - raw) if direction == LOWER_IS_BETTER else raw
 
 
 # ---------------------------------------------------------------------------
@@ -176,8 +180,7 @@ def benchmarking_score(
     country_value: float,
     benchmark_best: float,
     world_worst_corrected: float,
-    direction: str,         # kept for API consistency; formula is symmetric
-) -> float | str:
+) -> float:
     """
     Excel (Query sheet col AC):
         score = (world_worst_corrected − country_value)
@@ -186,13 +189,9 @@ def benchmarking_score(
     Returns
     -------
     float in [0, 1]  – normalised score
-    "N/A"            – score outside [0, 1]
-    np.nan           – any input is missing
+    np.nan           – any input is missing, denominator is zero, or score out of range
     """
-    if any(
-        v is None or (isinstance(v, float) and np.isnan(v))
-        for v in [country_value, benchmark_best, world_worst_corrected]
-    ):
+    if pd.isna(country_value) or pd.isna(benchmark_best) or pd.isna(world_worst_corrected):
         return np.nan
 
     denom = world_worst_corrected - benchmark_best
@@ -219,10 +218,9 @@ def compute_world_worst_corrected(
     Ensures world_worst stays on the correct side of both benchmark_best
     and country_value so the benchmarking score is well-defined.
     """
-    if direction == "lower_is_better":
-        return max(world_worst, max(benchmark_best, country_value))
-    else:
-        return min(world_worst, min(benchmark_best, country_value))
+    if direction == LOWER_IS_BETTER:
+        return max(world_worst, benchmark_best, country_value)
+    return min(world_worst, benchmark_best, country_value)
 
 
 # ---------------------------------------------------------------------------
@@ -294,10 +292,10 @@ def build_percentile_rank_table(
     records = []
 
     for indicator, year in best_years.items():
-        if year is None or year == ">2010":
+        if year is None or year == BEST_YEAR_SENTINEL:
             continue
 
-        direction = indicator_directions.get(indicator, "higher_is_better")
+        direction = indicator_directions.get(indicator, HIGHER_IS_BETTER)
 
         ind_data = data[
             (data["indicator_short"] == indicator) & (data["year"] == year)

@@ -53,6 +53,7 @@ _aggregation_exclusions = load_aggregation_exclusions(AGGREGATION_EXCLUSIONS_PAT
 _datasets = load_data(EXCEL_PATH)
 _data: pd.DataFrame = _datasets["data"]
 _ref: pd.DataFrame = _datasets["ref"]
+_available_countries: set[str] = set(_data["country_code"].dropna().unique())
 
 
 # ---------------------------------------------------------------------------
@@ -69,10 +70,8 @@ def _serialize(obj):
         return _serialize(obj.to_dict(orient="records"))
     if isinstance(obj, np.integer):
         return int(obj)
-    if isinstance(obj, np.floating):
+    if isinstance(obj, (np.floating, float)):
         return None if np.isnan(obj) else float(obj)
-    if isinstance(obj, float) and np.isnan(obj):
-        return None
     return obj
 
 
@@ -106,8 +105,7 @@ def get_data(
             ),
         )
 
-    available = _data["country_code"].dropna().unique().tolist()
-    if country not in available:
+    if country not in _available_countries:
         raise HTTPException(
             status_code=404,
             detail=f"Country '{country}' not found in dataset.",

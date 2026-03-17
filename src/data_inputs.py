@@ -81,36 +81,15 @@ INDICATOR_CATALOGUE = [
     {"short_name": "wetlands_loss_score",                      "full_name": "Wetlands loss score",                                                     "sector": "Water",        "direction": "lower_is_better"},
 ]
 
-# Derived lookup structures
-_df = pd.DataFrame(INDICATOR_CATALOGUE)
-INDICATOR_DIRECTION  = dict(zip(_df["short_name"], _df["direction"]))
-INDICATOR_SECTOR     = dict(zip(_df["short_name"], _df["sector"]))
-INDICATOR_FULLNAME   = dict(zip(_df["short_name"], _df["full_name"]))
-ALL_INDICATORS       = _df["short_name"].tolist()
+# Derived lookup structures (no temporary DataFrame needed)
+INDICATOR_DIRECTION = {ind["short_name"]: ind["direction"] for ind in INDICATOR_CATALOGUE}
+INDICATOR_SECTOR    = {ind["short_name"]: ind["sector"]    for ind in INDICATOR_CATALOGUE}
+INDICATOR_FULLNAME  = {ind["short_name"]: ind["full_name"] for ind in INDICATOR_CATALOGUE}
+ALL_INDICATORS      = [ind["short_name"] for ind in INDICATOR_CATALOGUE]
 
 # ---------------------------------------------------------------------------
 # Classification reference values
 # ---------------------------------------------------------------------------
-
-VALID_REGIONS = [
-    "East Asia & Pacific",
-    "Europe & Central Asia",
-    "Latin America & Caribbean",
-    "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
-    "North America",
-    "South Asia",
-    "Sub-Saharan Africa",
-    "Sub-Saharan Africa (excluding high income)",
-]
-
-VALID_INCOME_GROUPS = [
-    "High income",
-    "Low income",
-    "Lower middle income",
-    "Upper middle income",
-]
-
-VALID_BENCHMARK_TYPES = ["region", "income_group"]
 
 # Abbreviations used as column headers in Bar Chart_Global sheet
 INCOME_GROUP_ABBREV = {
@@ -131,6 +110,11 @@ REGION_ABBREV = {
     "SSF": "Sub-Saharan Africa",
     "SSA": "Sub-Saharan Africa (excluding high income)",
 }
+
+# Derived from the abbreviation dicts (single source of truth)
+VALID_REGIONS       = list(REGION_ABBREV.values())
+VALID_INCOME_GROUPS = list(INCOME_GROUP_ABBREV.values())
+VALID_BENCHMARK_TYPES = ["region", "income_group"]
 
 # Reverse lookup: full region name → abbreviation
 REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
@@ -154,10 +138,8 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     ]
     df["year"]  = pd.to_numeric(df["year"],  errors="coerce")
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
-    #df = df.dropna(subset=["value", "year"])
     return df.reset_index(drop=True)
 
-# Ref sheet loader
 
 def load_country_reference(filepath: str | Path) -> pd.DataFrame:
     """
@@ -173,62 +155,38 @@ def load_country_reference(filepath: str | Path) -> pd.DataFrame:
     ref = ref.dropna(subset=["country_code"])
     return ref.reset_index(drop=True)
 
-# Indicator selection loader (from YAML)
+def _load_yaml_indicator_list(filepath: str | Path) -> list[str]:
+    """Load a sector-grouped YAML file and return a flat, validated list of short_names."""
+    with open(filepath) as f:
+        raw: dict[str, list[str]] = yaml.safe_load(f)
+    if not raw:
+        return []
+    flat = [name for names in raw.values() for name in names]
+    unknown = set(flat) - set(ALL_INDICATORS)
+    if unknown:
+        raise ValueError(f"Unknown indicator short_names in {filepath}: {unknown}")
+    return flat
+
+
 def load_indicator_selection(filepath: str | Path) -> list[str]:
     """
     Load a YAML file that groups indicator short_names by sector.
 
-    The YAML structure is:
-        Agriculture:
-          - food_price_inflation
-          - ...
-        Water:
-          - ...
-
     Returns a flat list of short_names in INDICATOR_CATALOGUE order,
     validating each name against ALL_INDICATORS.
-
-    Raises ValueError for any unrecognised short_name.
     """
-    with open(filepath, "r") as f:
-        selection: dict[str, list[str]] = yaml.safe_load(f)
-
-    flat = [name for names in selection.values() for name in names]
-
-    unknown = set(flat) - set(ALL_INDICATORS)
-    if unknown:
-        raise ValueError(f"Unknown indicator short_names in YAML: {unknown}")
-
-    # Preserve canonical catalogue ordering
-    selected = set(flat)
+    selected = set(_load_yaml_indicator_list(filepath))
     return [ind for ind in ALL_INDICATORS if ind in selected]
+
 
 def load_aggregation_exclusions(filepath: str | Path) -> set[str]:
     """
-    Load a YAML file that lists indicator short_names to exclude from
+    Load a YAML file listing indicator short_names to exclude from
     sector-level aggregate calculations (bar_chart_sector_means).
 
-    The YAML structure mirrors indicators.yaml:
-        Climate change:
-          - total_ghg_emissions
-          - ...
-
     Returns a flat set of short_names.
-    Raises ValueError for any unrecognised short_name.
     """
-    with open(filepath, "r") as f:
-        raw: dict[str, list[str]] = yaml.safe_load(f)
-
-    if not raw:
-        return set()
-
-    flat = [name for names in raw.values() for name in names]
-
-    unknown = set(flat) - set(ALL_INDICATORS)
-    if unknown:
-        raise ValueError(f"Unknown indicator short_names in aggregation_exclusions: {unknown}")
-
-    return set(flat)
+    return set(_load_yaml_indicator_list(filepath))
 
 
 # Convenience loader
