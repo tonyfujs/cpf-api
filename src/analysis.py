@@ -49,6 +49,8 @@ Additional helpers
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 import pandas as pd
 
@@ -75,6 +77,20 @@ from src.utils import (
     get_global_best_year,
     group_mean_percentile,
 )
+
+
+# ---------------------------------------------------------------------------
+# Analysis context (returned by _validate_and_classify)
+# ---------------------------------------------------------------------------
+
+class _AnalysisContext(NamedTuple):
+    """Resolved classification and benchmark context for one analysis run."""
+    bench_col: str          # "region" or "income_group"
+    bench_label: str        # e.g. "Upper middle income"
+    region: str
+    income_group: str
+    region_abbrev: str      # e.g. "LCN"
+    indicators: list[str]   # filtered to those present in data
 
 
 # ---------------------------------------------------------------------------
@@ -160,6 +176,305 @@ def _resolve_country_window(
 
 
 # ---------------------------------------------------------------------------
+# DataFrame helper
+# ---------------------------------------------------------------------------
+
+def _to_df(rows: list[dict], sort_cols: list[str]) -> pd.DataFrame:
+    """Convert a list of row dicts to a sorted DataFrame."""
+    if not rows:
+        return pd.DataFrame()
+    return (
+        pd.DataFrame(rows)
+        .sort_values(sort_cols)
+        .reset_index(drop=True)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Validation and classification
+# ---------------------------------------------------------------------------
+
+def _validate_and_classify(
+    data: pd.DataFrame,
+    ref: pd.DataFrame,
+    country_code: str,
+    benchmark: str,
+    indicators: list[str] | None,
+) -> _AnalysisContext:
+    """
+    Validate inputs and resolve the classification context for one analysis run.
+
+    Raises ValueError if benchmark is invalid, country not found, or
+    explicit indicators are not in the data.
+    """
+    if benchmark not in VALID_BENCHMARK_TYPES:
+        raise ValueError(
+            f"benchmark must be one of {VALID_BENCHMARK_TYPES}, got '{benchmark}'"
+        )
+
+    classification = get_country_classification(ref, country_code)
+    region = classification["region"]
+    income_group = classification["income_group"]
+    region_abbrev = REGION_FULL_TO_ABBREV.get(region, "REGION")
+
+    if benchmark == "region":
+        bench_col = "region"
+        bench_label = region
+    else:
+        bench_col = "income_group"
+        bench_label = income_group
+
+    if bench_label is None:
+        raise ValueError(f"Country '{country_code}' not found in reference table.")
+
+    # Only process indicators that appear in the data
+    available = set(data["indicator_short"].unique())
+    if indicators is None:
+        indicators = [i for i in ALL_INDICATORS if i in available]
+    else:
+        missing = set(indicators) - available
+        if missing:
+            raise ValueError(f"Indicators not found in data: {missing}")
+        indicators = [i for i in indicators if i in available]  # preserves order
+
+    return _AnalysisContext(
+        bench_col=bench_col,
+        bench_label=bench_label,
+        region=region,
+        income_group=income_group,
+        region_abbrev=region_abbrev,
+        indicators=indicators,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Per-indicator row builders
+# ---------------------------------------------------------------------------
+
+def _build_tables_row(
+    pool_df: pd.DataFrame,
+    country_val: float | None,
+    bench_col: str,
+    bench_label: str,
+    sector: str,
+    indicator: str,
+    full_name: str,
+    best_year_label: int | str,
+) -> dict | None:
+    """
+    Build one Tables row: country value vs benchmark group mean.
+
+    Returns a dict suitable for DataFrame construction, or None if
+    country_val is None or pool_df is empty.
+    """
+    if country_val is None or pool_df.empty:
+        return None
+
+    group_vals = pool_df.loc[
+        pool_df[bench_col] == bench_label, "value"
+    ].dropna()
+    group_mean_raw = float(group_vals.mean()) if not group_vals.empty else None
+
+    return {
+        "sector": sector,
+        "indicator_short": indicator,
+        "indicator_full": full_name,
+        "best_year": best_year_label,
+        "country_value": round(country_val, 6),
+        "group_mean_value": round(group_mean_raw, 6) if group_mean_raw is not None else None,
+    }
+
+
+def _build_bar_chart_row(
+    data: pd.DataFrame,
+    pr_table_global: pd.DataFrame,
+    country_code: str,
+    indicator: str,
+    global_year: int | None,
+    sector: str,
+    full_name: str,
+    region: str,
+    region_abbrev: str,
+) -> dict | None:
+    """
+    Build one Bar Chart row: country PR and group-mean PRs at global best year.
+
+    Joins the global PR table slice with group labels from the raw data,
+    then computes mean PR per income group and for the country's region.
+
+    Returns a dict suitable for DataFrame construction, or None if
+    global_year is None or no PR data exists for this indicator.
+    """
+    if global_year is None:
+        return None
+
+    pr_global_slice = pr_table_global[
+        pr_table_global["indicator_short"] == indicator
+    ]
+    if pr_global_slice.empty:
+        return None
+
+    # Country's own PR at global best year
+    country_pr_row = pr_global_slice[
+        pr_global_slice["country_code"] == country_code
+    ]
+    country_pr = (
+        float(country_pr_row.iloc[0]["percentile_rank"])
+        if not country_pr_row.empty else None
+    )
+
+    # Attach group labels for averaging
+    ind_global_data = data[
+        (data["indicator_short"] == indicator)
+        & (data["year"] == global_year)
+    ]
+    pr_with_groups = pr_global_slice.set_index("country_code").join(
+        ind_global_data[["country_code", "income_group", "region"]]
+        .drop_duplicates()
+        .set_index("country_code"),
+        how="left",
+    )
+
+    # Mean PR per income group (0–1 scale)
+    group_pr_cols = {}
+    for abbrev, label in INCOME_GROUP_ABBREV.items():
+        mean_pr = group_mean_percentile(
+            pr_with_groups["percentile_rank"],
+            pr_with_groups["income_group"],
+            label,
+        )
+        group_pr_cols[f"mean_pr_{abbrev}"] = (
+            round(mean_pr, 6) if mean_pr is not None else None
+        )
+
+    # Selected country's region mean PR (0–1 scale)
+    region_mean = group_mean_percentile(
+        pr_with_groups["percentile_rank"],
+        pr_with_groups["region"],
+        region,
+    )
+    group_pr_cols[f"mean_pr_{region_abbrev}"] = (
+        round(region_mean, 6) if region_mean is not None else None
+    )
+
+    return {
+        "sector": sector,
+        "indicator_short": indicator,
+        "indicator_full": full_name,
+        "global_best_year": global_year,
+        "country_pr": round(country_pr, 6) if country_pr is not None else None,
+        **group_pr_cols,
+    }
+
+
+def _build_graphs_row(
+    pool_df: pd.DataFrame,
+    country_val: float | None,
+    bench_col: str,
+    bench_label: str,
+    direction: str,
+    sector: str,
+    indicator: str,
+    full_name: str,
+) -> dict | None:
+    """
+    Build one Graphs row: percentile rank vs world and benchmarking score.
+
+    Returns a dict suitable for DataFrame construction, or None if
+    country_val is None or pool_df is empty.
+    """
+    if country_val is None or pool_df.empty:
+        return None
+
+    all_vals = pool_df["value"]
+
+    # PR vs world (0–100 scale)
+    pr_world = directional_percentile_rank(all_vals, country_val, direction)
+    pr_world_pct = round(pr_world * 100, 1) if not np.isnan(pr_world) else None
+
+    # Benchmark group best value
+    group_vals = pool_df.loc[
+        pool_df[bench_col] == bench_label, "value"
+    ].dropna()
+    if group_vals.empty:
+        bench_best = None
+    else:
+        bench_best = (
+            float(group_vals.min()) if direction == "lower_is_better"
+            else float(group_vals.max())
+        )
+
+    # World worst (uncorrected)
+    world_worst_raw = (
+        float(all_vals.max()) if direction == "lower_is_better"
+        else float(all_vals.min())
+    )
+
+    # World worst corrected
+    if bench_best is not None:
+        world_worst_corr = compute_world_worst_corrected(
+            world_worst_raw, bench_best, country_val, direction
+        )
+    else:
+        world_worst_corr = world_worst_raw
+
+    # Benchmarking score
+    b_score = (
+        benchmarking_score(country_val, bench_best, world_worst_corr, direction)
+        if bench_best is not None else np.nan
+    )
+
+    return {
+        "sector": sector,
+        "indicator_full": full_name,
+        "indicator_short": indicator,
+        "direction": direction,
+        "benchmarking_score": b_score,
+        "percentile_rank": pr_world_pct,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Sector-level aggregation
+# ---------------------------------------------------------------------------
+
+def _build_sector_means(
+    df_bar: pd.DataFrame,
+    region_abbrev: str,
+    aggregation_exclusions: set[str],
+) -> pd.DataFrame:
+    """
+    Compute sector-level mean percentile ranks from per-indicator bar chart rows.
+
+    Excluded indicators (aggregation_exclusions) are filtered out before
+    computing means. Values are scaled to 0-100.
+
+    Returns a DataFrame sorted by sector, or an empty DataFrame if df_bar is empty.
+    """
+    if df_bar.empty:
+        return pd.DataFrame()
+
+    bar_pr_cols = [
+        "mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
+        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
+    ]
+    sector_mean_rows = []
+
+    for sect, grp in df_bar.groupby("sector"):
+        grp_included = grp[~grp["indicator_short"].isin(aggregation_exclusions)]
+        if grp_included.empty:
+            continue
+        row = {"sector": sect}
+        for col in bar_pr_cols:
+            if col in grp_included.columns:
+                vals = pd.to_numeric(grp_included[col], errors="coerce").dropna()
+                row[col] = round(float(vals.mean() * 100), 2) if not vals.empty else None
+        sector_mean_rows.append(row)
+
+    return _to_df(sector_mean_rows, ["sector"])
+
+
+# ---------------------------------------------------------------------------
 # Main analysis function
 # ---------------------------------------------------------------------------
 
@@ -194,47 +509,17 @@ def preprocess_data(
         "bar_chart_sector_means" → DataFrame (sector-level mean PR rows)
         "graphs"                 → DataFrame (replicates 'Data for Graphs (R)' tab)
     """
-    if benchmark not in VALID_BENCHMARK_TYPES:
-        raise ValueError(
-            f"benchmark must be one of {VALID_BENCHMARK_TYPES}, got '{benchmark}'"
-        )
-
-    # ── Step 1: Country classification ─────────────────────────────────────
-    classification = get_country_classification(ref, country_code)
-    region         = classification["region"]
-    income_group   = classification["income_group"]
-    region_abbrev  = REGION_FULL_TO_ABBREV.get(region, "REGION")
-
-    if benchmark == "region":
-        bench_col   = "region"
-        bench_label = region
-    else:
-        bench_col   = "income_group"
-        bench_label = income_group
-
-    if bench_label is None:
-        raise ValueError(f"Country '{country_code}' not found in reference table.")
-
-    # Only process indicators that appear in the data
-    available = set(data["indicator_short"].unique())
-    if indicators is None:
-        indicators = [i for i in ALL_INDICATORS if i in available]
-    else:
-        missing = set(indicators) - available
-        if missing:
-            raise ValueError(f"Indicators not found in data: {missing}")
-        indicators = [i for i in indicators if i in available]  # preserves order
+    # ── Step 1: Validate inputs and resolve classification ────────────────
+    ctx = _validate_and_classify(data, ref, country_code, benchmark, indicators)
 
     # ── Step 2: Best years ─────────────────────────────────────────────────
-    # country_best_years → Tables and Data for Graphs
-    # global_best_years  → Bar Chart_Global group mean PRs
     country_best_years = {
         ind: get_best_year_for_indicator(data, ind, country_code)
-        for ind in indicators
+        for ind in ctx.indicators
     }
     global_best_years = {
         ind: get_global_best_year(data, ind)
-        for ind in indicators
+        for ind in ctx.indicators
     }
 
     # ── Step 3: Global-best-year PR table (for Bar Chart) ──────────────────
@@ -247,7 +532,7 @@ def preprocess_data(
     bar_chart_rows = []
     graphs_rows    = []
 
-    for indicator in indicators:
+    for indicator in ctx.indicators:
         direction = INDICATOR_DIRECTION.get(indicator, "higher_is_better")
         full_name = INDICATOR_FULLNAME.get(indicator, indicator)
         sector    = INDICATOR_SECTOR.get(indicator, "")
@@ -255,174 +540,45 @@ def preprocess_data(
         country_year = country_best_years[indicator]
         global_year  = global_best_years[indicator]
 
-        # ── Resolve country value + comparison pool (Tables & Graphs) ──────
         country_val, pool_df = _resolve_country_window(
             data, country_code, indicator, country_year
         )
         best_year_label = YEAR_SENTINEL if country_year == YEAR_SENTINEL else country_year
 
-        # ── Tables ─────────────────────────────────────────────────────────
-        if country_val is not None and not pool_df.empty:
-            group_vals = pool_df.loc[
-                pool_df[bench_col] == bench_label, "value"
-            ].dropna()
-            group_mean_raw = float(group_vals.mean()) if not group_vals.empty else None
-
-            tables_rows.append({
-                "sector":           sector,
-                "indicator_short":  indicator,
-                "indicator_full":   full_name,
-                "best_year":        best_year_label,
-                "country_value":    round(country_val, 6),
-                "group_mean_value": round(group_mean_raw, 6) if group_mean_raw is not None else None,
-            })
-
-        # ── Bar Chart ──────────────────────────────────────────────────────
-        if global_year is not None:
-            pr_global_slice = pr_table_global[
-                pr_table_global["indicator_short"] == indicator
-            ]
-
-            if not pr_global_slice.empty:
-                # Country's own PR at global best year
-                country_pr_row = pr_global_slice[
-                    pr_global_slice["country_code"] == country_code
-                ]
-                country_pr = (
-                    float(country_pr_row.iloc[0]["percentile_rank"])
-                    if not country_pr_row.empty else None
-                )
-
-                # Attach group labels for averaging
-                ind_global_data = data[
-                    (data["indicator_short"] == indicator)
-                    & (data["year"]          == global_year)
-                ]
-                pr_with_groups = pr_global_slice.set_index("country_code").join(
-                    ind_global_data[["country_code", "income_group", "region"]]
-                    .drop_duplicates()
-                    .set_index("country_code"),
-                    how="left",
-                )
-
-                # Mean PR per income group (0–1 scale)
-                group_pr_cols = {}
-                for abbrev, label in INCOME_GROUP_ABBREV.items():
-                    mean_pr = group_mean_percentile(
-                        pr_with_groups["percentile_rank"],
-                        pr_with_groups["income_group"],
-                        label,
-                    )
-                    group_pr_cols[f"mean_pr_{abbrev}"] = (
-                        round(mean_pr, 6) if mean_pr is not None else None
-                    )
-
-                # Selected country's region mean PR (0–1 scale)
-                region_mean = group_mean_percentile(
-                    pr_with_groups["percentile_rank"],
-                    pr_with_groups["region"],
-                    region,
-                )
-                group_pr_cols[f"mean_pr_{region_abbrev}"] = (
-                    round(region_mean, 6) if region_mean is not None else None
-                )
-
-                bar_chart_rows.append({
-                    "sector":           sector,
-                    "indicator_short":  indicator,
-                    "indicator_full":   full_name,
-                    "global_best_year": global_year,
-                    "country_pr":       round(country_pr, 6) if country_pr is not None else None,
-                    **group_pr_cols,
-                })
-
-        # ── Data for Graphs ────────────────────────────────────────────────
-        if country_val is not None and not pool_df.empty:
-            all_vals = pool_df["value"]
-
-            # PR vs world (0–100 scale)
-            pr_world = directional_percentile_rank(all_vals, country_val, direction)
-            pr_world_pct = round(pr_world * 100, 1) if not np.isnan(pr_world) else None
-
-            # Benchmark group best value
-            group_vals = pool_df.loc[
-                pool_df[bench_col] == bench_label, "value"
-            ].dropna()
-            if group_vals.empty:
-                bench_best = None
-            else:
-                bench_best = (
-                    float(group_vals.min()) if direction == "lower_is_better"
-                    else float(group_vals.max())
-                )
-
-            # World worst (uncorrected)
-            world_worst_raw = (
-                float(all_vals.max()) if direction == "lower_is_better"
-                else float(all_vals.min())
-            )
-
-            # World worst corrected
-            if bench_best is not None:
-                world_worst_corr = compute_world_worst_corrected(
-                    world_worst_raw, bench_best, country_val, direction
-                )
-            else:
-                world_worst_corr = world_worst_raw
-
-            # Benchmarking score
-            b_score = (
-                benchmarking_score(country_val, bench_best, world_worst_corr, direction)
-                if bench_best is not None else np.nan
-            )
-
-            graphs_rows.append({
-                "sector":             sector,
-                "indicator_full":     full_name,
-                "indicator_short":    indicator,
-                "direction":          direction,
-                "benchmarking_score": b_score,
-                "percentile_rank":    pr_world_pct,
-            })
-
-    # ── Assemble and sort DataFrames ───────────────────────────────────────
-    def _to_df(rows, sort_cols):
-        if not rows:
-            return pd.DataFrame()
-        return (
-            pd.DataFrame(rows)
-            .sort_values(sort_cols)
-            .reset_index(drop=True)
+        row = _build_tables_row(
+            pool_df, country_val, ctx.bench_col, ctx.bench_label,
+            sector, indicator, full_name, best_year_label,
         )
+        if row is not None:
+            tables_rows.append(row)
 
-    df_tables    = _to_df(tables_rows,    ["sector", "indicator_short"])
-    df_graphs    = _to_df(graphs_rows,    ["sector", "indicator_full"])
-    df_bar = _to_df(bar_chart_rows, ["sector", "indicator_short"])
+        row = _build_bar_chart_row(
+            data, pr_table_global, country_code, indicator,
+            global_year, sector, full_name, ctx.region, ctx.region_abbrev,
+        )
+        if row is not None:
+            bar_chart_rows.append(row)
 
-    # Sector-level mean rows for bar chart (values × 100 scale for readability)
-    # Excluded indicators are filtered out only from the sector-level aggregates
-    _agg_excluded = aggregation_exclusions or set()
-    bar_pr_cols = ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
-                   "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr"]
-    sector_mean_rows = []
-    if not df_bar.empty:
-        for sect, grp in df_bar.groupby("sector"):
-            # Filter out excluded indicators for this sector's mean calculation
-            grp_included = grp[~grp["indicator_short"].isin(_agg_excluded)]
-            if grp_included.empty:
-                continue
-            row = {"sector": sect}
-            for col in bar_pr_cols:
-                if col in grp_included.columns:
-                    vals = pd.to_numeric(grp_included[col], errors="coerce").dropna()
-                    row[col] = round(float(vals.mean() * 100), 2) if not vals.empty else None
-            sector_mean_rows.append(row)
+        row = _build_graphs_row(
+            pool_df, country_val, ctx.bench_col, ctx.bench_label,
+            direction, sector, indicator, full_name,
+        )
+        if row is not None:
+            graphs_rows.append(row)
 
-    df_bar_sector_means = _to_df(sector_mean_rows, ["sector"])
+    # ── Step 5: Assemble and sort DataFrames ───────────────────────────────
+    df_tables = _to_df(tables_rows, ["sector", "indicator_short"])
+    df_bar    = _to_df(bar_chart_rows, ["sector", "indicator_short"])
+    df_graphs = _to_df(graphs_rows, ["sector", "indicator_full"])
+
+    # ── Step 6: Sector-level aggregates ────────────────────────────────────
+    df_bar_sector_means = _build_sector_means(
+        df_bar, ctx.region_abbrev, aggregation_exclusions or set()
+    )
 
     return {
-        "tables":                df_tables,
-        "bar_chart":             df_bar,
+        "tables":                 df_tables,
+        "bar_chart":              df_bar,
         "bar_chart_sector_means": df_bar_sector_means,
-        "graphs":                df_graphs,
+        "graphs":                 df_graphs,
     }
