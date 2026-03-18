@@ -10,7 +10,6 @@ import pandas as pd
 import pytest
 
 from src.analysis import (
-    _AnalysisContext,
     _build_bar_chart_row,
     _build_graphs_row,
     _build_sector_means,
@@ -403,27 +402,28 @@ class TestToDF:
 
 class TestValidateAndClassify:
 
-    def test_returns_analysis_context(self, analysis_data, analysis_ref):
-        ctx = _validate_and_classify(
+    def test_returns_tuple(self, analysis_data, analysis_ref):
+        result = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "income_group", None
         )
-        assert isinstance(ctx, _AnalysisContext)
+        assert isinstance(result, tuple)
+        assert len(result) == 6
 
     def test_income_group_benchmark(self, analysis_data, analysis_ref):
-        ctx = _validate_and_classify(
+        bench_col, bench_label, region, _, region_abbrev, _ = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "income_group", None
         )
-        assert ctx.bench_col == "income_group"
-        assert ctx.bench_label == "Upper middle income"
-        assert ctx.region == "Latin America & Caribbean"
-        assert ctx.region_abbrev == "LCN"
+        assert bench_col == "income_group"
+        assert bench_label == "Upper middle income"
+        assert region == "Latin America & Caribbean"
+        assert region_abbrev == "LCN"
 
     def test_region_benchmark(self, analysis_data, analysis_ref):
-        ctx = _validate_and_classify(
+        bench_col, bench_label, *_ = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "region", None
         )
-        assert ctx.bench_col == "region"
-        assert ctx.bench_label == "Latin America & Caribbean"
+        assert bench_col == "region"
+        assert bench_label == "Latin America & Caribbean"
 
     def test_invalid_benchmark_raises(self, analysis_data, analysis_ref):
         with pytest.raises(ValueError, match="benchmark must be one of"):
@@ -438,19 +438,19 @@ class TestValidateAndClassify:
             )
 
     def test_filters_to_available_indicators(self, analysis_data, analysis_ref):
-        ctx = _validate_and_classify(
+        *_, indicators = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "income_group", None
         )
         # Only indicators present in data should be included
-        assert "cereal_yield" in ctx.indicators
-        assert "water_stress_withdrawal_ratio" in ctx.indicators
+        assert "cereal_yield" in indicators
+        assert "water_stress_withdrawal_ratio" in indicators
 
     def test_explicit_indicators_preserved(self, analysis_data, analysis_ref):
-        ctx = _validate_and_classify(
+        *_, indicators = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "income_group",
             indicators=["cereal_yield"],
         )
-        assert ctx.indicators == ["cereal_yield"]
+        assert indicators == ["cereal_yield"]
 
     def test_unknown_explicit_indicator_raises(self, analysis_data, analysis_ref):
         with pytest.raises(ValueError, match="Indicators not found"):

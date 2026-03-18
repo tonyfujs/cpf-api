@@ -49,8 +49,6 @@ Additional helpers
 
 from __future__ import annotations
 
-from typing import NamedTuple
-
 import numpy as np
 import pandas as pd
 
@@ -77,20 +75,6 @@ from src.utils import (
     get_global_best_year,
     group_mean_percentile,
 )
-
-
-# ---------------------------------------------------------------------------
-# Analysis context (returned by _validate_and_classify)
-# ---------------------------------------------------------------------------
-
-class _AnalysisContext(NamedTuple):
-    """Resolved classification and benchmark context for one analysis run."""
-    bench_col: str          # "region" or "income_group"
-    bench_label: str        # e.g. "Upper middle income"
-    region: str
-    income_group: str
-    region_abbrev: str      # e.g. "LCN"
-    indicators: list[str]   # filtered to those present in data
 
 
 # ---------------------------------------------------------------------------
@@ -200,9 +184,13 @@ def _validate_and_classify(
     country_code: str,
     benchmark: str,
     indicators: list[str] | None,
-) -> _AnalysisContext:
+) -> tuple[str, str, str, str, str, list[str]]:
     """
     Validate inputs and resolve the classification context for one analysis run.
+
+    Returns
+    -------
+    (bench_col, bench_label, region, income_group, region_abbrev, indicators)
 
     Raises ValueError if benchmark is invalid, country not found, or
     explicit indicators are not in the data.
@@ -237,14 +225,7 @@ def _validate_and_classify(
             raise ValueError(f"Indicators not found in data: {missing}")
         indicators = [i for i in indicators if i in available]  # preserves order
 
-    return _AnalysisContext(
-        bench_col=bench_col,
-        bench_label=bench_label,
-        region=region,
-        income_group=income_group,
-        region_abbrev=region_abbrev,
-        indicators=indicators,
-    )
+    return bench_col, bench_label, region, income_group, region_abbrev, indicators
 
 
 # ---------------------------------------------------------------------------
@@ -510,16 +491,18 @@ def preprocess_data(
         "graphs"                 → DataFrame (replicates 'Data for Graphs (R)' tab)
     """
     # ── Step 1: Validate inputs and resolve classification ────────────────
-    ctx = _validate_and_classify(data, ref, country_code, benchmark, indicators)
+    bench_col, bench_label, region, income_group, region_abbrev, indicators = (
+        _validate_and_classify(data, ref, country_code, benchmark, indicators)
+    )
 
     # ── Step 2: Best years ─────────────────────────────────────────────────
     country_best_years = {
         ind: get_best_year_for_indicator(data, ind, country_code)
-        for ind in ctx.indicators
+        for ind in indicators
     }
     global_best_years = {
         ind: get_global_best_year(data, ind)
-        for ind in ctx.indicators
+        for ind in indicators
     }
 
     # ── Step 3: Global-best-year PR table (for Bar Chart) ──────────────────
@@ -532,7 +515,7 @@ def preprocess_data(
     bar_chart_rows = []
     graphs_rows    = []
 
-    for indicator in ctx.indicators:
+    for indicator in indicators:
         direction = INDICATOR_DIRECTION.get(indicator, "higher_is_better")
         full_name = INDICATOR_FULLNAME.get(indicator, indicator)
         sector    = INDICATOR_SECTOR.get(indicator, "")
@@ -546,7 +529,7 @@ def preprocess_data(
         best_year_label = YEAR_SENTINEL if country_year == YEAR_SENTINEL else country_year
 
         row = _build_tables_row(
-            pool_df, country_val, ctx.bench_col, ctx.bench_label,
+            pool_df, country_val, bench_col, bench_label,
             sector, indicator, full_name, best_year_label,
         )
         if row is not None:
@@ -554,13 +537,13 @@ def preprocess_data(
 
         row = _build_bar_chart_row(
             data, pr_table_global, country_code, indicator,
-            global_year, sector, full_name, ctx.region, ctx.region_abbrev,
+            global_year, sector, full_name, region, region_abbrev,
         )
         if row is not None:
             bar_chart_rows.append(row)
 
         row = _build_graphs_row(
-            pool_df, country_val, ctx.bench_col, ctx.bench_label,
+            pool_df, country_val, bench_col, bench_label,
             direction, sector, indicator, full_name,
         )
         if row is not None:
@@ -573,7 +556,7 @@ def preprocess_data(
 
     # ── Step 6: Sector-level aggregates ────────────────────────────────────
     df_bar_sector_means = _build_sector_means(
-        df_bar, ctx.region_abbrev, aggregation_exclusions or set()
+        df_bar, region_abbrev, aggregation_exclusions or set()
     )
 
     return {
