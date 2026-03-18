@@ -64,6 +64,7 @@ from src.data_inputs import (
 )
 from src.utils import (
     MIN_YEAR_CUTOFF,
+    YEAR_SENTINEL,
     benchmarking_score,
     build_percentile_rank_table,
     compute_world_worst_corrected,
@@ -106,7 +107,7 @@ def _resolve_country_window(
     """
     Return (country_value, ind_pool_df) for the given indicator.
 
-    When country_year == ">2010", both the country value and the comparison
+    When country_year == YEAR_SENTINEL, both the country value and the comparison
     pool are built from per-country post-2010 averages (matching Excel logic).
     Otherwise a single-year slice is used.
 
@@ -115,7 +116,7 @@ def _resolve_country_window(
     if country_year is None:
         return None, pd.DataFrame()
 
-    if country_year == ">2010":
+    if country_year == YEAR_SENTINEL:
         # Pool = every country's average of its post-2010 observations
         post2010 = data[
             (data["indicator_short"] == indicator)
@@ -258,7 +259,7 @@ def preprocess_data(
         country_val, pool_df = _resolve_country_window(
             data, country_code, indicator, country_year
         )
-        best_year_label = ">2010" if country_year == ">2010" else country_year
+        best_year_label = YEAR_SENTINEL if country_year == YEAR_SENTINEL else country_year
 
         # ── Tables ─────────────────────────────────────────────────────────
         if country_val is not None and not pool_df.empty:
@@ -313,7 +314,7 @@ def preprocess_data(
                         label,
                     )
                     group_pr_cols[f"mean_pr_{abbrev}"] = (
-                        round(mean_pr / 100, 6) if mean_pr is not None else None
+                        round(mean_pr, 6) if mean_pr is not None else None
                     )
 
                 # Selected country's region mean PR (0–1 scale)
@@ -323,7 +324,7 @@ def preprocess_data(
                     region,
                 )
                 group_pr_cols[f"mean_pr_{region_abbrev}"] = (
-                    round(region_mean / 100, 6) if region_mean is not None else None
+                    round(region_mean, 6) if region_mean is not None else None
                 )
 
                 bar_chart_rows.append({

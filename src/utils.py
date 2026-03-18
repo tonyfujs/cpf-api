@@ -6,6 +6,12 @@ Layer 2 – Formula reimplementations.
 All functions are pure: they take DataFrames / arrays as input and return
 computed values. No file I/O, no global state.
 
+Missing-value conventions
+-------------------------
+- None     : returned by lookup functions when no matching data exists
+- np.nan   : returned by calculation functions when the result is mathematically undefined
+- YEAR_SENTINEL (">2010") : sentinel year indicating post-2010 averaging fallback
+
 Formula map
 -----------
 get_best_year_for_indicator()   Excel: best_year_ global logic (Notes sheet)
@@ -22,14 +28,22 @@ build_percentile_rank_table()   Full (country × indicator) PR table for given y
 
 from __future__ import annotations
 
+import warnings
+from typing import Callable
+
 import numpy as np
 import pandas as pd
+
+# Type alias for pluggable ranking functions.
+# Signature: (all_values, target_value, direction) -> percentile_rank
+RankFn = Callable[[pd.Series, float, str], float]
 
 # ---------------------------------------------------------------------------
 # Constants (mirror Notes sheet rules)
 # ---------------------------------------------------------------------------
 MIN_COUNTRIES_FOR_LATEST = 80    # threshold for using country's max year
 MIN_YEAR_CUTOFF          = 2010  # fallback: must be after this year
+YEAR_SENTINEL            = ">2010"  # sentinel returned when no valid year meets threshold
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +91,7 @@ def get_best_year_for_indicator(
     # which in Excel means "average over all years strictly greater than 2010".
     # The ">2010" sentinel tells the caller to average all post-2010 observations
     # for both the focal country and the comparison pool.
-    return ">2010"
+    return YEAR_SENTINEL
 
 
 def get_global_best_year(
@@ -95,7 +109,7 @@ def get_global_best_year(
     """
     ind_data = data[data["indicator_short"] == indicator]
     if ind_data.empty:
-        return 
+        return None
     coverage = ind_data.groupby("year")["country_code"].nunique()
     best_global_year = int(coverage.idxmax())
     return best_global_year
@@ -117,7 +131,7 @@ def get_country_value(
     Returns the mean indicator value for the country in the given year,
     or None if no matching rows exist.
     """
-    if year is None or year == ">2010":
+    if year is None or year == YEAR_SENTINEL:
         return None
     mask = (
         (data["indicator_short"] == indicator)
@@ -176,8 +190,8 @@ def benchmarking_score(
     country_value: float,
     benchmark_best: float,
     world_worst_corrected: float,
-    direction: str,         # kept for API consistency; formula is symmetric
-) -> float | str:
+    direction: str,         # not used in formula (symmetric); retained for call-site context
+) -> float:
     """
     Excel (Query sheet col AC):
         score = (world_worst_corrected − country_value)
@@ -186,8 +200,7 @@ def benchmarking_score(
     Returns
     -------
     float in [0, 1]  – normalised score
-    "N/A"            – score outside [0, 1]
-    np.nan           – any input is missing
+    np.nan           – any input is missing, denominator is zero, or score outside [0, 1]
     """
     if any(
         v is None or (isinstance(v, float) and np.isnan(v))
@@ -235,14 +248,14 @@ def group_mean_percentile(
     target_group: str,
 ) -> float | None:
     """
-    Excel: AVERAGEIF(group_col, target_group, percentile_col)   [× 100]
+    Excel: AVERAGEIF(group_col, target_group, percentile_col)
 
-    Returns the mean PR (0–100 scale) for countries in the target group,
+    Returns the mean PR (0–1 scale) for countries in the target group,
     or None if the group has no members with data.
     """
     mask = group_labels == target_group
     vals = all_percentile_ranks[mask].dropna()
-    return float(vals.mean() * 100) if not vals.empty else None
+    return float(vals.mean()) if not vals.empty else None
 
 
 # ---------------------------------------------------------------------------
@@ -252,19 +265,23 @@ def group_mean_percentile(
 def get_country_classification(
     ref: pd.DataFrame,
     country_code: str,
+    fields: list[str] | None = None,
 ) -> dict[str, str | None]:
     """
     Excel: INDEX/MATCH on the Ref sheet.
 
-    Returns {"region": ..., "income_group": ...} or None values if not found.
+    Parameters
+    ----------
+    fields : columns to extract. Defaults to ["region", "income_group"].
+
+    Returns dict with requested fields, or None values if country not found.
     """
+    if fields is None:
+        fields = ["region", "income_group"]
     row = ref[ref["country_code"] == country_code]
     if row.empty:
-        return {"region": None, "income_group": None}
-    return {
-        "region":       row.iloc[0]["region"],
-        "income_group": row.iloc[0]["income_group"],
-    }
+        return {f: None for f in fields}
+    return {f: row.iloc[0].get(f) for f in fields}
 
 
 # ---------------------------------------------------------------------------
@@ -275,6 +292,7 @@ def build_percentile_rank_table(
     data: pd.DataFrame,
     best_years: dict[str, int | str | None],
     indicator_directions: dict[str, str],
+    rank_fn: RankFn | None = None,
 ) -> pd.DataFrame:
     """
     Compute directional percentile ranks for every (country, indicator) pair.
@@ -285,6 +303,9 @@ def build_percentile_rank_table(
     best_years           : {indicator_short: year}  (use get_best_year_for_indicator
                            or get_global_best_year depending on context)
     indicator_directions : {indicator_short: "lower_is_better" | "higher_is_better"}
+    rank_fn              : optional custom ranking function with signature
+                           (values: Series, target: float, direction: str) -> float.
+                           Defaults to directional_percentile_rank.
 
     Returns
     -------
@@ -294,9 +315,15 @@ def build_percentile_rank_table(
     records = []
 
     for indicator, year in best_years.items():
-        if year is None or year == ">2010":
+        if year is None or year == YEAR_SENTINEL:
             continue
 
+        if indicator not in indicator_directions:
+            warnings.warn(
+                f"No direction found for indicator '{indicator}', "
+                f"defaulting to 'higher_is_better'",
+                stacklevel=2,
+            )
         direction = indicator_directions.get(indicator, "higher_is_better")
 
         ind_data = data[
@@ -308,7 +335,8 @@ def build_percentile_rank_table(
             continue
 
         for cc, val in country_vals.items():
-            pr = directional_percentile_rank(country_vals, val, direction)
+            _rank = rank_fn or directional_percentile_rank
+            pr = _rank(country_vals, val, direction)
             records.append({
                 "country_code":    cc,
                 "indicator_short": indicator,

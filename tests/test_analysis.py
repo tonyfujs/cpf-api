@@ -17,6 +17,7 @@ from src.analysis import (
     get_available_regions,
     preprocess_data,
 )
+from src.utils import YEAR_SENTINEL
 
 
 # ===================================================================
@@ -85,7 +86,7 @@ class TestResolveCountryWindow:
     def test_post2010_averaging(self, analysis_data):
         """'>2010' path averages all post-2010 observations per country."""
         val, pool = _resolve_country_window(
-            analysis_data, "PER", "cereal_yield", ">2010"
+            analysis_data, "PER", "cereal_yield", YEAR_SENTINEL
         )
         # PER has cereal_yield in 2018 (4000) and 2015 (3800), both > 2010
         assert val == pytest.approx((4000.0 + 3800.0) / 2)
@@ -94,7 +95,7 @@ class TestResolveCountryWindow:
 
     def test_post2010_pool_has_required_columns(self, analysis_data):
         _, pool = _resolve_country_window(
-            analysis_data, "PER", "cereal_yield", ">2010"
+            analysis_data, "PER", "cereal_yield", YEAR_SENTINEL
         )
         assert "value" in pool.columns
         assert "region" in pool.columns
@@ -102,7 +103,7 @@ class TestResolveCountryWindow:
 
     def test_post2010_missing_country(self, analysis_data):
         val, pool = _resolve_country_window(
-            analysis_data, "ZZZ", "cereal_yield", ">2010"
+            analysis_data, "ZZZ", "cereal_yield", YEAR_SENTINEL
         )
         assert val is None
         assert not pool.empty  # pool has other countries
