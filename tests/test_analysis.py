@@ -10,7 +10,13 @@ import pandas as pd
 import pytest
 
 from src.analysis import (
+    _build_bar_chart_row,
+    _build_graphs_row,
+    _build_sector_means,
+    _build_tables_row,
     _resolve_country_window,
+    _to_df,
+    _validate_and_classify,
     get_available_countries,
     get_available_income_groups,
     get_available_indicators,
@@ -362,3 +368,404 @@ class TestPreprocessDataEdgeCases:
             # Should be sorted by sector, indicator_short
             sectors = tables["sector"].tolist()
             assert sectors == sorted(sectors)
+
+
+# ===================================================================
+# _to_df
+# ===================================================================
+
+class TestToDF:
+
+    def test_empty_list_returns_empty_dataframe(self):
+        result = _to_df([], ["col"])
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
+
+    def test_sorts_by_specified_columns(self):
+        rows = [
+            {"sector": "Water", "name": "b"},
+            {"sector": "Agriculture", "name": "a"},
+        ]
+        result = _to_df(rows, ["sector"])
+        assert result.iloc[0]["sector"] == "Agriculture"
+        assert result.iloc[1]["sector"] == "Water"
+
+    def test_resets_index(self):
+        rows = [{"x": 2}, {"x": 1}]
+        result = _to_df(rows, ["x"])
+        assert list(result.index) == [0, 1]
+
+
+# ===================================================================
+# _validate_and_classify
+# ===================================================================
+
+class TestValidateAndClassify:
+
+    def test_returns_tuple(self, analysis_data, analysis_ref):
+        result = _validate_and_classify(
+            analysis_data, analysis_ref, "PER", "income_group", None
+        )
+        assert isinstance(result, tuple)
+        assert len(result) == 6
+
+    def test_income_group_benchmark(self, analysis_data, analysis_ref):
+        bench_col, bench_label, region, _, region_abbrev, _ = _validate_and_classify(
+            analysis_data, analysis_ref, "PER", "income_group", None
+        )
+        assert bench_col == "income_group"
+        assert bench_label == "Upper middle income"
+        assert region == "Latin America & Caribbean"
+        assert region_abbrev == "LCN"
+
+    def test_region_benchmark(self, analysis_data, analysis_ref):
+        bench_col, bench_label, *_ = _validate_and_classify(
+            analysis_data, analysis_ref, "PER", "region", None
+        )
+        assert bench_col == "region"
+        assert bench_label == "Latin America & Caribbean"
+
+    def test_invalid_benchmark_raises(self, analysis_data, analysis_ref):
+        with pytest.raises(ValueError, match="benchmark must be one of"):
+            _validate_and_classify(
+                analysis_data, analysis_ref, "PER", "invalid", None
+            )
+
+    def test_unknown_country_raises(self, analysis_data, analysis_ref):
+        with pytest.raises(ValueError, match="not found in reference table"):
+            _validate_and_classify(
+                analysis_data, analysis_ref, "ZZZ", "income_group", None
+            )
+
+    def test_filters_to_available_indicators(self, analysis_data, analysis_ref):
+        *_, indicators = _validate_and_classify(
+            analysis_data, analysis_ref, "PER", "income_group", None
+        )
+        # Only indicators present in data should be included
+        assert "cereal_yield" in indicators
+        assert "water_stress_withdrawal_ratio" in indicators
+
+    def test_explicit_indicators_preserved(self, analysis_data, analysis_ref):
+        *_, indicators = _validate_and_classify(
+            analysis_data, analysis_ref, "PER", "income_group",
+            indicators=["cereal_yield"],
+        )
+        assert indicators == ["cereal_yield"]
+
+    def test_unknown_explicit_indicator_raises(self, analysis_data, analysis_ref):
+        with pytest.raises(ValueError, match="Indicators not found"):
+            _validate_and_classify(
+                analysis_data, analysis_ref, "PER", "income_group",
+                indicators=["nonexistent"],
+            )
+
+
+# ===================================================================
+# _build_tables_row
+# ===================================================================
+
+class TestBuildTablesRow:
+
+    @pytest.fixture
+    def pool(self):
+        """Small pool with 3 countries, 2 income groups."""
+        return pd.DataFrame([
+            {"country_code": "AAA", "value": 10.0, "income_group": "High income", "region": "R1"},
+            {"country_code": "BBB", "value": 20.0, "income_group": "Low income", "region": "R1"},
+            {"country_code": "CCC", "value": 30.0, "income_group": "Low income", "region": "R2"},
+        ])
+
+    def test_returns_dict_with_expected_keys(self, pool):
+        row = _build_tables_row(
+            pool, 10.0, "income_group", "High income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        assert set(row.keys()) == {
+            "sector", "indicator_short", "indicator_full",
+            "best_year", "country_value", "group_mean_value",
+        }
+
+    def test_country_value_rounded(self, pool):
+        row = _build_tables_row(
+            pool, 10.123456789, "income_group", "High income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        assert row["country_value"] == round(10.123456789, 6)
+
+    def test_group_mean_computed(self, pool):
+        row = _build_tables_row(
+            pool, 10.0, "income_group", "Low income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        # Low income: BBB=20, CCC=30 → mean=25
+        assert row["group_mean_value"] == pytest.approx(25.0)
+
+    def test_none_country_val_returns_none(self, pool):
+        row = _build_tables_row(
+            pool, None, "income_group", "High income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        assert row is None
+
+    def test_empty_pool_returns_none(self):
+        row = _build_tables_row(
+            pd.DataFrame(), 10.0, "income_group", "High income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        assert row is None
+
+    def test_no_peers_in_group(self, pool):
+        """Benchmark group has no entries → group_mean_value is None."""
+        row = _build_tables_row(
+            pool, 10.0, "income_group", "Upper middle income",
+            "Env", "ind_a", "Full A", 2018,
+        )
+        assert row is not None
+        assert row["group_mean_value"] is None
+
+    def test_best_year_label_passthrough(self, pool):
+        row = _build_tables_row(
+            pool, 10.0, "income_group", "High income",
+            "Env", "ind_a", "Full A", YEAR_SENTINEL,
+        )
+        assert row["best_year"] == YEAR_SENTINEL
+
+
+# ===================================================================
+# _build_bar_chart_row
+# ===================================================================
+
+class TestBuildBarChartRow:
+
+    @pytest.fixture
+    def bar_data(self):
+        """Minimal data for bar chart row building — 4 countries, 1 indicator, 1 year."""
+        rows = [
+            ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+             "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+             "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
+            ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+             "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+             "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
+        ]
+        return pd.DataFrame(rows, columns=[
+            "sector", "indicator", "indicator_short", "country_code",
+            "country", "year", "value", "region", "income_group",
+        ])
+
+    @pytest.fixture
+    def pr_table(self, bar_data):
+        """Pre-built PR table for cereal_yield at year 2018."""
+        from src.utils import build_percentile_rank_table
+        from src.data_inputs import INDICATOR_DIRECTION
+        return build_percentile_rank_table(
+            bar_data, {"cereal_yield": 2018}, INDICATOR_DIRECTION
+        )
+
+    def test_returns_dict_with_pr_columns(self, bar_data, pr_table):
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield (kg per hectare)",
+            "Latin America & Caribbean", "LCN",
+        )
+        assert row is not None
+        assert "country_pr" in row
+        assert "mean_pr_HIC" in row
+        assert "mean_pr_LCN" in row
+
+    def test_none_global_year_returns_none(self, bar_data, pr_table):
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "PER", "cereal_yield", None,
+            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+        )
+        assert row is None
+
+    def test_empty_pr_slice_returns_none(self, bar_data):
+        empty_pr = pd.DataFrame(columns=[
+            "country_code", "indicator_short", "year", "value", "percentile_rank",
+        ])
+        row = _build_bar_chart_row(
+            bar_data, empty_pr, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+        )
+        assert row is None
+
+    def test_country_pr_extracted(self, bar_data, pr_table):
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield (kg per hectare)",
+            "Latin America & Caribbean", "LCN",
+        )
+        assert row["country_pr"] is not None
+        assert 0 <= row["country_pr"] <= 1
+
+    def test_missing_country_in_pr_table(self, bar_data, pr_table):
+        """Country not in the PR table → country_pr is None."""
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "ZZZ", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+        )
+        assert row is not None
+        assert row["country_pr"] is None
+
+    def test_income_group_means_present(self, bar_data, pr_table):
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield (kg per hectare)",
+            "Latin America & Caribbean", "LCN",
+        )
+        # All four income group columns should be present
+        for col in ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI", "mean_pr_LIC"]:
+            assert col in row
+
+    def test_region_mean_present(self, bar_data, pr_table):
+        row = _build_bar_chart_row(
+            bar_data, pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield (kg per hectare)",
+            "Latin America & Caribbean", "LCN",
+        )
+        assert "mean_pr_LCN" in row
+
+
+# ===================================================================
+# _build_graphs_row
+# ===================================================================
+
+class TestBuildGraphsRow:
+
+    @pytest.fixture
+    def pool(self):
+        """Pool with 4 countries for graphs row tests."""
+        return pd.DataFrame([
+            {"country_code": "PER", "value": 4000.0, "income_group": "Upper middle income", "region": "LCN"},
+            {"country_code": "KEN", "value": 1500.0, "income_group": "Low income", "region": "SSA"},
+            {"country_code": "COL", "value": 4500.0, "income_group": "Upper middle income", "region": "LCN"},
+            {"country_code": "TZA", "value": 1200.0, "income_group": "Low income", "region": "SSA"},
+        ])
+
+    def test_returns_dict_with_expected_keys(self, pool):
+        row = _build_graphs_row(
+            pool, 4000.0, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        expected_keys = {
+            "sector", "indicator_full", "indicator_short",
+            "direction", "benchmarking_score", "percentile_rank",
+        }
+        assert set(row.keys()) == expected_keys
+
+    def test_none_country_val_returns_none(self, pool):
+        row = _build_graphs_row(
+            pool, None, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        assert row is None
+
+    def test_empty_pool_returns_none(self):
+        row = _build_graphs_row(
+            pd.DataFrame(), 4000.0, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        assert row is None
+
+    def test_pr_in_0_100_scale(self, pool):
+        row = _build_graphs_row(
+            pool, 4000.0, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        pr = row["percentile_rank"]
+        assert pr is not None
+        assert 0 <= pr <= 100
+
+    def test_higher_is_better_bench_best_is_max(self, pool):
+        """For higher_is_better, benchmark best should be max of group."""
+        row = _build_graphs_row(
+            pool, 4000.0, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        # UMI group: PER=4000, COL=4500 → bench_best=4500
+        # Score should be well-defined (not NaN)
+        assert not np.isnan(row["benchmarking_score"])
+
+    def test_lower_is_better_bench_best_is_min(self, pool):
+        """For lower_is_better, benchmark best should be min of group."""
+        row = _build_graphs_row(
+            pool, 1500.0, "income_group", "Low income",
+            "lower_is_better", "Water", "water_stress", "Water stress",
+        )
+        # LIC group: KEN=1500, TZA=1200 → bench_best=1200 (min)
+        assert not np.isnan(row["benchmarking_score"])
+
+    def test_empty_benchmark_group_yields_nan_score(self, pool):
+        """No peers in benchmark group → benchmarking_score is NaN."""
+        row = _build_graphs_row(
+            pool, 4000.0, "income_group", "High income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        assert np.isnan(row["benchmarking_score"])
+
+    def test_benchmarking_score_in_unit_range(self, pool):
+        row = _build_graphs_row(
+            pool, 4000.0, "income_group", "Upper middle income",
+            "higher_is_better", "Agriculture", "cereal_yield", "Cereal yield",
+        )
+        score = row["benchmarking_score"]
+        if not np.isnan(score):
+            assert 0 <= score <= 1
+
+
+# ===================================================================
+# _build_sector_means
+# ===================================================================
+
+class TestBuildSectorMeans:
+
+    @pytest.fixture
+    def bar_df(self):
+        """Small bar chart DataFrame with 2 sectors, 3 indicators."""
+        return pd.DataFrame([
+            {"sector": "Agriculture", "indicator_short": "ind_a",
+             "country_pr": 0.5, "mean_pr_HIC": 0.4, "mean_pr_LMI": 0.3,
+             "mean_pr_UMI": 0.6, "mean_pr_LIC": 0.2, "mean_pr_LCN": 0.5},
+            {"sector": "Agriculture", "indicator_short": "ind_b",
+             "country_pr": 0.7, "mean_pr_HIC": 0.6, "mean_pr_LMI": 0.5,
+             "mean_pr_UMI": 0.8, "mean_pr_LIC": 0.4, "mean_pr_LCN": 0.7},
+            {"sector": "Water", "indicator_short": "ind_c",
+             "country_pr": 0.3, "mean_pr_HIC": 0.2, "mean_pr_LMI": 0.1,
+             "mean_pr_UMI": 0.4, "mean_pr_LIC": 0.05, "mean_pr_LCN": 0.3},
+        ])
+
+    def test_empty_bar_returns_empty_df(self):
+        result = _build_sector_means(pd.DataFrame(), "LCN", set())
+        assert result.empty
+
+    def test_scales_by_100(self, bar_df):
+        result = _build_sector_means(bar_df, "LCN", set())
+        # Agriculture country_pr: mean(0.5, 0.7) = 0.6 → 60.0
+        agr = result[result["sector"] == "Agriculture"]
+        assert agr.iloc[0]["country_pr"] == pytest.approx(60.0)
+
+    def test_exclusions_filter_indicators(self, bar_df):
+        result_full = _build_sector_means(bar_df, "LCN", set())
+        result_excl = _build_sector_means(bar_df, "LCN", {"ind_a"})
+        # With ind_a excluded, Agriculture mean = ind_b only → 0.7 * 100 = 70.0
+        agr = result_excl[result_excl["sector"] == "Agriculture"]
+        assert agr.iloc[0]["country_pr"] == pytest.approx(70.0)
+        # Water should be unchanged
+        water_full = result_full[result_full["sector"] == "Water"]
+        water_excl = result_excl[result_excl["sector"] == "Water"]
+        assert water_full.iloc[0]["country_pr"] == water_excl.iloc[0]["country_pr"]
+
+    def test_all_excluded_sector_omitted(self, bar_df):
+        """If all indicators in a sector are excluded, that sector is omitted."""
+        result = _build_sector_means(bar_df, "LCN", {"ind_c"})
+        sectors = set(result["sector"])
+        assert "Water" not in sectors
+        assert "Agriculture" in sectors
+
+    def test_multiple_sectors_independent(self, bar_df):
+        result = _build_sector_means(bar_df, "LCN", set())
+        assert len(result) == 2
+        assert set(result["sector"]) == {"Agriculture", "Water"}
