@@ -1,0 +1,190 @@
+"""
+Unit tests for src/data_inputs.py — catalogue constants and YAML loaders.
+
+Tests validate structural integrity of constants without the Excel file,
+and test YAML loaders with tmp_path fixtures.
+"""
+
+import pandas as pd
+import pytest
+
+from src.data_inputs import (
+    ALL_INDICATORS,
+    INCOME_GROUP_ABBREV,
+    INDICATOR_CATALOGUE,
+    INDICATOR_DIRECTION,
+    INDICATOR_FULLNAME,
+    INDICATOR_SECTOR,
+    REGION_ABBREV,
+    REGION_FULL_TO_ABBREV,
+    VALID_BENCHMARK_TYPES,
+    VALID_INCOME_GROUPS,
+    VALID_REGIONS,
+    load_aggregation_exclusions,
+    load_indicator_selection,
+)
+
+
+# ===================================================================
+# Catalogue structural integrity
+# ===================================================================
+
+class TestIndicatorCatalogue:
+
+    def test_catalogue_has_expected_count(self):
+        assert len(INDICATOR_CATALOGUE) == 35
+
+    def test_every_indicator_has_required_keys(self):
+        required = {"short_name", "full_name", "sector", "direction"}
+        for ind in INDICATOR_CATALOGUE:
+            assert required.issubset(set(ind.keys())), f"Missing keys in {ind}"
+
+    def test_every_indicator_has_valid_direction(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert ind["direction"] in {"higher_is_better", "lower_is_better"}, (
+                f"Invalid direction for {ind['short_name']}: {ind['direction']}"
+            )
+
+    def test_every_indicator_has_nonempty_names(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert ind["short_name"].strip(), "Empty short_name"
+            assert ind["full_name"].strip(), "Empty full_name"
+
+    def test_short_names_are_unique(self):
+        names = [ind["short_name"] for ind in INDICATOR_CATALOGUE]
+        assert len(names) == len(set(names)), "Duplicate short_names in catalogue"
+
+    def test_valid_sectors(self):
+        expected_sectors = {
+            "Agriculture", "Climate change", "Environment",
+            "Social Development", "Water",
+        }
+        actual_sectors = {ind["sector"] for ind in INDICATOR_CATALOGUE}
+        assert actual_sectors == expected_sectors
+
+
+# ===================================================================
+# Derived lookup dicts
+# ===================================================================
+
+class TestDerivedDicts:
+
+    def test_indicator_direction_consistent(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert INDICATOR_DIRECTION[ind["short_name"]] == ind["direction"]
+
+    def test_indicator_sector_consistent(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert INDICATOR_SECTOR[ind["short_name"]] == ind["sector"]
+
+    def test_indicator_fullname_consistent(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert INDICATOR_FULLNAME[ind["short_name"]] == ind["full_name"]
+
+    def test_all_indicators_length(self):
+        assert len(ALL_INDICATORS) == 35
+
+    def test_all_indicators_order_matches_catalogue(self):
+        expected = [ind["short_name"] for ind in INDICATOR_CATALOGUE]
+        assert ALL_INDICATORS == expected
+
+
+# ===================================================================
+# Classification reference constants
+# ===================================================================
+
+class TestClassificationConstants:
+
+    def test_valid_regions_count(self):
+        assert len(VALID_REGIONS) == 8
+
+    def test_valid_income_groups_count(self):
+        assert len(VALID_INCOME_GROUPS) == 4
+
+    def test_valid_benchmark_types(self):
+        assert set(VALID_BENCHMARK_TYPES) == {"region", "income_group"}
+
+    def test_income_group_abbrev_values_match(self):
+        for abbrev, full in INCOME_GROUP_ABBREV.items():
+            assert full in VALID_INCOME_GROUPS, (
+                f"Abbrev '{abbrev}' maps to '{full}' not in VALID_INCOME_GROUPS"
+            )
+
+    def test_region_abbrev_values_match(self):
+        for abbrev, full in REGION_ABBREV.items():
+            assert full in VALID_REGIONS, (
+                f"Abbrev '{abbrev}' maps to '{full}' not in VALID_REGIONS"
+            )
+
+    def test_region_full_to_abbrev_is_reverse(self):
+        for abbrev, full in REGION_ABBREV.items():
+            assert REGION_FULL_TO_ABBREV[full] == abbrev
+
+
+# ===================================================================
+# YAML loaders
+# ===================================================================
+
+class TestLoadIndicatorSelection:
+
+    def test_valid_yaml(self, tmp_path):
+        p = tmp_path / "good.yaml"
+        p.write_text("Agriculture:\n  - cereal_yield\nWater:\n  - SDG_Water\n")
+        result = load_indicator_selection(p)
+        # Returns in catalogue order
+        assert "cereal_yield" in result
+        assert "SDG_Water" in result
+        # cereal_yield comes before SDG_Water in catalogue
+        assert result.index("cereal_yield") < result.index("SDG_Water")
+
+    def test_rejects_unknown_indicator(self, tmp_path):
+        p = tmp_path / "bad.yaml"
+        p.write_text("Fake:\n  - nonexistent_indicator\n")
+        with pytest.raises(ValueError, match="Unknown indicator"):
+            load_indicator_selection(p)
+
+    def test_preserves_catalogue_order(self, tmp_path):
+        # Provide indicators in reverse order — result should follow catalogue order
+        p = tmp_path / "reverse.yaml"
+        p.write_text(
+            "Water:\n  - wetlands_loss_score\n"
+            "Agriculture:\n  - food_price_inflation\n"
+        )
+        result = load_indicator_selection(p)
+        assert result == ["food_price_inflation", "wetlands_loss_score"]
+
+    def test_single_indicator(self, tmp_path):
+        p = tmp_path / "single.yaml"
+        p.write_text("Water:\n  - SDG_Water\n")
+        result = load_indicator_selection(p)
+        assert result == ["SDG_Water"]
+
+
+class TestLoadAggregationExclusions:
+
+    def test_valid_yaml(self, tmp_path):
+        p = tmp_path / "excl.yaml"
+        p.write_text("Climate change:\n  - total_ghg_emissions\n")
+        result = load_aggregation_exclusions(p)
+        assert result == {"total_ghg_emissions"}
+
+    def test_rejects_unknown_indicator(self, tmp_path):
+        p = tmp_path / "bad.yaml"
+        p.write_text("Fake:\n  - nonexistent_indicator\n")
+        with pytest.raises(ValueError, match="Unknown indicator"):
+            load_aggregation_exclusions(p)
+
+    def test_empty_yaml_returns_empty_set(self, tmp_path):
+        p = tmp_path / "empty.yaml"
+        p.write_text("")
+        result = load_aggregation_exclusions(p)
+        assert result == set()
+
+    def test_multiple_sectors(self, tmp_path):
+        p = tmp_path / "multi.yaml"
+        p.write_text(
+            "Climate change:\n  - total_ghg_emissions\n"
+            "Agriculture:\n  - food_price_inflation\n"
+        )
+        result = load_aggregation_exclusions(p)
+        assert result == {"total_ghg_emissions", "food_price_inflation"}
