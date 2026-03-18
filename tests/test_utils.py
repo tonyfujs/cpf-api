@@ -10,6 +10,8 @@ import pandas as pd
 import pytest
 
 from src.utils import (
+    YEAR_SENTINEL,
+    RankFn,
     benchmarking_score,
     build_percentile_rank_table,
     compute_world_worst_corrected,
@@ -258,7 +260,7 @@ class TestGetBestYearForIndicator:
         """Exactly 80 countries (not > 80) → returns '>2010' sentinel."""
         data = _make_indicator_data(80, "ind_x", 2020)
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
-        assert result == ">2010"
+        assert result == YEAR_SENTINEL
 
     def test_most_recent_year_used(self):
         """Country has data in 2015 and 2020; both years have >80 coverage."""
@@ -274,7 +276,7 @@ class TestGetBestYearForIndicator:
         # Set one non-target country's value to 0
         data.loc[data["country_code"] == "C001", "value"] = 0.0
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
-        assert result == ">2010"
+        assert result == YEAR_SENTINEL
 
 
 # ===================================================================
@@ -331,7 +333,7 @@ class TestGetCountryValue:
         assert get_country_value(sample_data, "AAA", "cereal_yield", None) is None
 
     def test_year_sentinel_returns_none(self, sample_data):
-        assert get_country_value(sample_data, "AAA", "cereal_yield", ">2010") is None
+        assert get_country_value(sample_data, "AAA", "cereal_yield", YEAR_SENTINEL) is None
 
     def test_missing_country_returns_none(self, sample_data):
         assert get_country_value(sample_data, "ZZZ", "cereal_yield", 2018) is None
@@ -373,8 +375,8 @@ class TestGroupMeanPercentile:
     def test_normal_group(self):
         prs = pd.Series([0.2, 0.4, 0.6])
         labels = pd.Series(["A", "A", "B"])
-        # Group "A": mean(0.2, 0.4) * 100 = 30.0
-        assert group_mean_percentile(prs, labels, "A") == pytest.approx(30.0)
+        # Group "A": mean(0.2, 0.4) = 0.3
+        assert group_mean_percentile(prs, labels, "A") == pytest.approx(0.3)
 
     def test_no_matching_group(self):
         prs = pd.Series([0.5])
@@ -384,13 +386,13 @@ class TestGroupMeanPercentile:
     def test_single_member_group(self):
         prs = pd.Series([0.8])
         labels = pd.Series(["X"])
-        assert group_mean_percentile(prs, labels, "X") == pytest.approx(80.0)
+        assert group_mean_percentile(prs, labels, "X") == pytest.approx(0.8)
 
     def test_nan_values_dropped(self):
         prs = pd.Series([0.2, np.nan, 0.6])
         labels = pd.Series(["A", "A", "A"])
-        # mean(0.2, 0.6) * 100 = 40.0
-        assert group_mean_percentile(prs, labels, "A") == pytest.approx(40.0)
+        # mean(0.2, 0.6) = 0.4
+        assert group_mean_percentile(prs, labels, "A") == pytest.approx(0.4)
 
     def test_all_nan_returns_none(self):
         prs = pd.Series([np.nan, np.nan])
@@ -434,7 +436,7 @@ class TestBuildPercentileRankTable:
         assert result.empty
 
     def test_sentinel_year_skipped(self, sample_data):
-        best_years = {"cereal_yield": ">2010"}
+        best_years = {"cereal_yield": YEAR_SENTINEL}
         directions = {"cereal_yield": "higher_is_better"}
         result = build_percentile_rank_table(sample_data, best_years, directions)
         assert result.empty
@@ -496,12 +498,54 @@ class TestBuildPercentileRankTable:
         result = build_percentile_rank_table(data, best_years, directions)
         assert result.empty
 
-    def test_missing_direction_defaults_higher(self, sample_data):
-        """Indicator not in direction dict → defaults to higher_is_better."""
+    def test_missing_direction_defaults_higher_with_warning(self, sample_data):
+        """Indicator not in direction dict → defaults to higher_is_better with warning."""
         best_years = {"cereal_yield": 2018}
         directions = {}  # no direction specified
-        result = build_percentile_rank_table(sample_data, best_years, directions)
+        with pytest.warns(UserWarning, match="No direction found"):
+            result = build_percentile_rank_table(sample_data, best_years, directions)
         pr = result.set_index("country_code")["percentile_rank"]
         # Should behave as higher_is_better: AAA(10)=0.0, CCC(30)=1.0
         assert pr["AAA"] == pytest.approx(0.0)
         assert pr["CCC"] == pytest.approx(1.0)
+
+    def test_custom_rank_fn(self, sample_data):
+        """Custom rank_fn is used instead of directional_percentile_rank."""
+        best_years = {"cereal_yield": 2018}
+        directions = {"cereal_yield": "higher_is_better"}
+
+        def constant_rank(values: pd.Series, target: float, direction: str) -> float:
+            return 0.42
+
+        result = build_percentile_rank_table(
+            sample_data, best_years, directions, rank_fn=constant_rank,
+        )
+        # All PRs should be the constant 0.42
+        assert list(result["percentile_rank"]) == pytest.approx([0.42] * len(result))
+
+
+# ===================================================================
+# get_country_classification — extended fields
+# ===================================================================
+
+class TestGetCountryClassificationFields:
+
+    def test_default_fields(self, sample_ref):
+        """No fields argument → returns region and income_group (backward compat)."""
+        result = get_country_classification(sample_ref, "AAA")
+        assert result == {"region": "Region1", "income_group": "High income"}
+
+    def test_custom_fields(self, sample_ref):
+        """Custom fields extracts only requested columns."""
+        result = get_country_classification(sample_ref, "AAA", fields=["region"])
+        assert result == {"region": "Region1"}
+
+    def test_custom_fields_unknown_country(self, sample_ref):
+        """Unknown country with custom fields → None values."""
+        result = get_country_classification(sample_ref, "ZZZ", fields=["region"])
+        assert result == {"region": None}
+
+    def test_nonexistent_field(self, sample_ref):
+        """Requesting a field not in the DataFrame → None."""
+        result = get_country_classification(sample_ref, "AAA", fields=["nonexistent"])
+        assert result == {"nonexistent": None}
