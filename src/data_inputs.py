@@ -64,6 +64,8 @@ INDICATOR_CATALOGUE = [
     {"short_name": "protected_land_water_area_share",          "full_name": "Percentage of terrestrial and aquatic areas that are protected",          "sector": "Environment",        "direction": "higher_is_better"},
     {"short_name": "key_ecosystems_hectares",                  "full_name": "Hectares of key ecosystems (globally)",                                   "sector": "Environment",        "direction": "higher_is_better"},
     {"short_name": "marine_protected_areas",                   "full_name": "Marine protected areas (% of territorial waters)",                        "sector": "Environment",        "direction": "higher_is_better"},
+    {"short_name": "deforestation_our_world_data",            "full_name": "Deforestation",                                                            "sector": "Environment",        "direction": "lower_is_better"},
+    {"short_name": "forest_area",                             "full_name": "Forest area (% of land area)",                                             "sector": "Environment",        "direction": "higher_is_better"},
     # ── Social Development ────────────────────────────────────────────────────
     {"short_name": "civic_space_index",                        "full_name": "Civic Space Index",                                                       "sector": "Social Development", "direction": "higher_is_better"},
     {"short_name": "insecure_in_neighborhood_pct",             "full_name": "Percentage of population who feels insecure living in their neighborhood", "sector": "Social Development", "direction": "lower_is_better"},

@@ -6,7 +6,7 @@ from src.data_inputs import load_data, load_indicator_selection
 from src.analysis   import preprocess_data
 from src.dev        import compare_graphs_results
 
-EXCEL_PATH = "./inputs/GRID_Master_Yemen_U2.xlsx"
+EXCEL_PATH = "./inputs/GRID_Master_Yemen_U3.xlsx"
 
 # Define globals
 country_code = "PER"

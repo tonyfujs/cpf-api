@@ -28,6 +28,8 @@ Environment:
   - key_ecosystems_hectares
   - marine_protected_areas
   - tree_cover_loss
+  - deforestation_our_world_data
+  - forest_area
 
 Social Development:
   - civic_space_index

@@ -41,7 +41,7 @@ app = FastAPI(
 EXCEL_PATH = (
     Path(__file__).parent
     / "inputs"
-    / "GRID_Master_Yemen_U2.xlsx"
+    / "GRID_Master_Yemen_U3.xlsx"
 )
 
 INDICATOR_SELECTION_PATH = Path(__file__).parent / "indicators.yaml"
