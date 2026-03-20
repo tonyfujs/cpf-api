@@ -334,8 +334,10 @@ def build_percentile_rank_table(
         if country_vals.empty:
             continue
 
-        for cc, val in country_vals.items():
-            _rank = rank_fn or directional_percentile_rank
+        # Use custom rank_fn if provided, otherwise default to directional_percentile_rank    
+        _rank = rank_fn or directional_percentile_rank
+        
+        for cc, val in country_vals.items(): 
             pr = _rank(country_vals, val, direction)
             records.append({
                 "country_code":    cc,
