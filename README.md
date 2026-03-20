@@ -1,17 +1,40 @@
-# Set up API and run locally
-## 1. Create and activate the uv venv
-`uv venv .venv`
-`.venv\Scripts\activate`
+# CPF Data Analysis API
 
-## 2. Install dependencies
-`uv pip install -r requirements.txt`
+## Setup
 
-## 3. Run locally
-`uvicorn main:app --reload`  
+### 1. Create and activate the virtual environment
 
-→ [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  (interactive Swagger UI)
+```bash
+uv venv .venv
+source .venv/bin/activate
+```
 
-# Deploy to PositConnect
+### 2. Install dependencies
+
+```bash
+uv pip install -r requirements.txt
+```
+
+### 3. Place input files
+
+The following files must be present before starting the server:
+
+| File | Purpose |
+|---|---|
+| `inputs/GRID_Master_*.xlsx` | Source data workbook (gitignored — never committed) |
+| `indicators.yaml` | Selects which of the 36 catalogue indicators are active |
+| `aggregation_exclusions.yaml` | Indicators excluded from sector-level mean calculations |
+
+### 4. Run locally
+
+```bash
+uvicorn main:app --reload
+```
+
+> [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  (interactive Swagger UI)
+
+# Deploy to Posit Connect
+
 ```
 uv pip install rsconnect-python
 
@@ -26,40 +49,156 @@ rsconnect deploy fastapi \
 
 ## Overview and outputs
 
-This API implements a **country-level benchmarking framework** for ~30 development indicators spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.
+This API implements a **country-level benchmarking framework** for up to 36 development indicators (configurable via `indicators.yaml`) spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.
 
 Given a target country and a benchmark type (`income_group` or `region`), the API answers the question: *how does this country perform on each indicator relative to its peers?*
 
-The main endpoint (`GET /get_data`) returns four result sets:
+### Endpoints
+
+| Endpoint | Description |
+|---|---|
+| `GET /get_data?country=<ISO3>&benchmark=<income_group\|region>` | Full analysis for one country. Returns four result sets (see below). |
+| `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`), filtered by `indicators.yaml`. |
+| `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
+
+### `/get_data` output
+
+The endpoint returns a JSON object with four keys:
 
 | Key | Description |
 |---|---|
 | `tables` | The country's raw indicator value alongside the mean raw value of its benchmark peer group, at the most relevant data year. |
 | `bar_chart` | The country's world percentile rank for each indicator, plus mean percentile ranks broken down by income group and by region, all computed at the year with the highest global data coverage. |
-| `bar_chart_sector_means` | Sector-level averages of the percentile ranks above, giving a bird's-eye view of relative performance by theme. |
+| `bar_chart_sector_means` | Sector-level averages of the percentile ranks above, giving a bird's-eye view of relative performance by theme. Indicators listed in `aggregation_exclusions.yaml` are excluded from these means. |
 | `graphs` | A normalised **benchmarking score** (0–1) and a world **percentile rank** for each indicator, intended as the primary inputs for charting. |
 
 Scores and ranks always account for indicator polarity: for "lower is better" indicators (e.g. GHG emissions), rankings are inverted so that a high score still means good performance.
 
 ## What happens under the hood
 
-The calculations are a faithful Python re-implementation of the formula logic in the original GRID Excel workbook, spread across three source layers:
+The calculations are a faithful Python re-implementation of the formula logic in the original GRID Excel workbook, spread across four source layers:
 
-**`src/data_inputs.py`** — loads the raw Excel data into tidy DataFrames and provides static catalogues (indicator metadata, region/income-group mappings).
+### `main.py` — FastAPI application
 
-**`src/utils.py`** — pure formula functions, each mirroring a specific Excel calculation:
+Loads the Excel data and YAML configuration files once at startup. Exposes the three endpoints listed above and uses `_serialize()` to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.
+
+### `src/data_inputs.py` — I/O and catalogues
+
+All Excel I/O, YAML configuration loading, and static catalogue definitions:
+
+- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `ALL_INDICATORS`. Region and income-group mappings: `REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`, `VALID_BENCHMARK_TYPES`.
+- `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
+- `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
+- `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
+
+### `src/utils.py` — pure formula functions
+
+Ten stateless functions, each mirroring a specific Excel calculation. No file I/O, no global state.
 
 - `get_best_year_for_indicator()` — selects the most appropriate data year for a given country and indicator. It uses the country's most recent year *if* more than 80 countries globally have data in that year; otherwise it falls back to averaging all post-2010 observations (the `">2010"` sentinel).
 - `get_global_best_year()` — finds the year with the highest global country coverage for each indicator, used as the reference year for the `bar_chart` output.
+- `get_country_value()` — looks up the mean indicator value for a country in a given year (mirrors Excel's `AVERAGEIFS`).
 - `percentile_rank_inc()` / `directional_percentile_rank()` — reimplement Excel's `PERCENTRANK.INC`, then flip the result for "lower is better" indicators.
 - `compute_world_worst_corrected()` — derives a capped "world worst" value that is guaranteed to sit on the correct side of both the country value and the benchmark best, avoiding a denominator flip in the score.
 - `benchmarking_score()` — computes `(world_worst_corrected − country_value) / (world_worst_corrected − benchmark_best)`, a min-max normalisation between the worst and best performers in the benchmark group.
 - `build_percentile_rank_table()` — constructs the full country × indicator percentile-rank matrix used for group mean calculations.
 - `group_mean_percentile()` — averages percentile ranks across all countries sharing the same income group or region (mirrors `AVERAGEIF` over the rank matrix).
+- `get_country_classification()` — looks up a country's region and income group from the reference table (mirrors Excel's `INDEX/MATCH` on the *Ref* sheet).
 
-**`src/analysis.py`** — single orchestration entry point (`preprocess_data()`) that calls the above utilities in the correct order for every indicator in the selection, assembles the four output DataFrames, and returns them as a dict.
+### `src/analysis.py` — orchestration
 
-### Worked example
+The main entry point is `preprocess_data()`, which accepts a country code, benchmark type, and optional indicator selection / aggregation exclusions. It delegates to a set of focused internal helpers:
+
+| Function | Role |
+|---|---|
+| `_validate_and_classify()` | Validates inputs and resolves the country's region, income group, and benchmark column. |
+| `_resolve_country_window()` | Resolves the country value and comparison pool for one indicator — handles both single-year and post-2010 averaging. |
+| `_build_tables_row()` | Builds one *Tables* output row: country value vs. benchmark group mean. |
+| `_build_bar_chart_row()` | Builds one *Bar Chart* output row: country PR and group-mean PRs at the global best year. |
+| `_build_graphs_row()` | Builds one *Graphs* output row: benchmarking score and world percentile rank. |
+| `_build_sector_means()` | Computes sector-level mean percentile ranks from the per-indicator bar chart rows. |
+| `_to_df()` | Converts a list of row dicts to a sorted DataFrame. |
+
+Data discovery helpers are also available: `get_available_countries()`, `get_available_indicators()`, `get_available_regions()`, `get_available_income_groups()`.
+
+## Function call graph
+
+The diagram below shows how the modules and functions connect at request time. Edges labelled **× N** indicate calls that happen once per indicator in the selection.
+
+```mermaid
+graph TD
+    subgraph "main.py"
+        EP1["GET /get_data"]
+        EP2["GET /indicators"]
+        EP3["GET /regions"]
+        SER["_serialize()"]
+    end
+
+    subgraph "analysis.py"
+        PP["preprocess_data()"]
+        VC["_validate_and_classify()"]
+        RCW["_resolve_country_window()"]
+        BTR["_build_tables_row()"]
+        BBR["_build_bar_chart_row()"]
+        BGR["_build_graphs_row()"]
+        BSM["_build_sector_means()"]
+        TDF["_to_df()"]
+    end
+
+    subgraph "utils.py"
+        GCC["get_country_classification()"]
+        GBY["get_best_year_for_indicator()"]
+        GGY["get_global_best_year()"]
+        BPR["build_percentile_rank_table()"]
+        DPR["directional_percentile_rank()"]
+        PRI["percentile_rank_inc()"]
+        GMP["group_mean_percentile()"]
+        CWW["compute_world_worst_corrected()"]
+        BS["benchmarking_score()"]
+    end
+
+    subgraph "data_inputs.py"
+        LIS["load_indicator_selection()"]
+        LAE["load_aggregation_exclusions()"]
+        LD["load_data()"]
+        LRD["load_raw_data()"]
+        LCR["load_country_reference()"]
+        CAT["INDICATOR_CATALOGUE"]
+        RA["REGION_ABBREV"]
+    end
+
+    EP1 --> PP
+    EP1 --> SER
+    EP2 --> CAT
+    EP3 --> RA
+
+    PP --> VC
+    VC --> GCC
+    PP -->|"× N"| GBY
+    PP -->|"× N"| GGY
+    PP --> BPR
+    BPR --> DPR
+    DPR --> PRI
+    PP -->|"× N"| RCW
+    PP -->|"× N"| BTR
+    PP -->|"× N"| BBR
+    BBR --> GMP
+    PP -->|"× N"| BGR
+    BGR --> DPR
+    BGR --> CWW
+    BGR --> BS
+    PP --> TDF
+    PP --> BSM
+    BSM --> TDF
+
+    LD --> LRD
+    LD --> LCR
+```
+
+**Startup loading** (happens once when the server starts):
+`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()` and `load_aggregation_exclusions()` to read the YAML configs.
+
+## Worked example
 
 Suppose we request data for **Jordan (JOR)** benchmarked against its **income group** (Upper middle income) on the indicator `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`).
 
