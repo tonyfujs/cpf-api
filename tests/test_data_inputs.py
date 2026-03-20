@@ -32,7 +32,7 @@ from src.data_inputs import (
 class TestIndicatorCatalogue:
 
     def test_catalogue_has_expected_count(self):
-        assert len(INDICATOR_CATALOGUE) == 35
+        assert len(INDICATOR_CATALOGUE) == 37
 
     def test_every_indicator_has_required_keys(self):
         required = {"short_name", "full_name", "sector", "direction"}
@@ -82,7 +82,7 @@ class TestDerivedDicts:
             assert INDICATOR_FULLNAME[ind["short_name"]] == ind["full_name"]
 
     def test_all_indicators_length(self):
-        assert len(ALL_INDICATORS) == 35
+        assert len(ALL_INDICATORS) == 37
 
     def test_all_indicators_order_matches_catalogue(self):
         expected = [ind["short_name"] for ind in INDICATOR_CATALOGUE]
