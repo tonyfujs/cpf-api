@@ -77,10 +77,10 @@ def get_best_year_for_indicator(
 
     max_year = int(country_years.max())
 
-    # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, ">0")
-    # Only counts rows with a strictly positive value — excludes NaN / blank / zero.
+    # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, "<>")
+    # Counts rows with a non-null value — excludes NaN / blank but includes zero.
     count_max_year = ind_data[
-        (ind_data["year"] == max_year) & (ind_data["value"] > 0)
+        (ind_data["year"] == max_year) & (ind_data["value"].notna())
     ]["country_code"].nunique()
     # Excel uses strict ">80", not ">=80"
     if count_max_year > MIN_COUNTRIES_FOR_LATEST:
@@ -110,7 +110,13 @@ def get_global_best_year(
     ind_data = data[data["indicator_short"] == indicator]
     if ind_data.empty:
         return None
-    coverage = ind_data.groupby("year")["country_code"].nunique()
+    coverage = (
+        ind_data[ind_data["value"].notna()]
+        .groupby("year")["country_code"]
+        .nunique()
+    )
+    if coverage.empty:
+        return None
     best_global_year = int(coverage.idxmax())
     return best_global_year
 

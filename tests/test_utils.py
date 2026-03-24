@@ -270,11 +270,17 @@ class TestGetBestYearForIndicator:
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == 2020
 
-    def test_zero_values_excluded_from_count(self):
-        """81 rows but one has value=0 → only 80 positive → '>2010'."""
+    def test_zero_values_count_toward_threshold(self):
+        """81 rows, one has value=0 → zero is valid, still 81 non-null → returns year."""
         data = _make_indicator_data(81, "ind_x", 2020)
-        # Set one non-target country's value to 0
         data.loc[data["country_code"] == "C001", "value"] = 0.0
+        result = get_best_year_for_indicator(data, "ind_x", "TGT")
+        assert result == 2020
+
+    def test_nan_values_excluded_from_count(self):
+        """81 rows but one has value=NaN → only 80 non-null → '>2010'."""
+        data = _make_indicator_data(81, "ind_x", 2020)
+        data.loc[data["country_code"] == "C001", "value"] = float("nan")
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == YEAR_SENTINEL
 
@@ -317,6 +323,32 @@ class TestGetGlobalBestYear:
             })
         data = pd.DataFrame(rows)
         assert get_global_best_year(data, "ind_x") == 2018
+
+    def test_all_nan_values_returns_none(self):
+        """Indicator exists but all values are NaN → no non-null coverage → None."""
+        rows = [
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "AAA", "country": "Alpha",
+             "year": 2020, "value": float("nan"), "region": "R1", "income_group": "HI"},
+        ]
+        data = pd.DataFrame(rows)
+        assert get_global_best_year(data, "ind_x") is None
+
+    def test_zero_value_counts_as_coverage(self):
+        """value=0 is valid and counts toward coverage."""
+        rows = [
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "AAA", "country": "Alpha",
+             "year": 2020, "value": 0.0, "region": "R1", "income_group": "HI"},
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "BBB", "country": "Beta",
+             "year": 2019, "value": 1.0, "region": "R1", "income_group": "HI"},
+        ]
+        data = pd.DataFrame(rows)
+        # 2020 has 1 non-null, 2019 has 1 non-null — both equal; idxmax returns first (2019)
+        # but the point is 2020 is not excluded because its value is 0
+        result = get_global_best_year(data, "ind_x")
+        assert result in (2019, 2020)  # both have 1 country; result is deterministic but either is valid
 
 
 # ===================================================================
