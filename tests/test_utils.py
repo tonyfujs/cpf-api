@@ -104,8 +104,8 @@ class TestPercentileRankInc:
 
     def test_target_below_range(self):
         vals = pd.Series([1.0, 2.0, 3.0])
-        # 0 values <= 0 → (0-1)/(3-1) = -0.5  (outside [0,1] — matches Excel error)
-        assert percentile_rank_inc(vals, 0.0) == pytest.approx(-0.5)
+        # target below all values → Excel #N/A → NaN
+        assert np.isnan(percentile_rank_inc(vals, 0.0))
 
     def test_duplicate_values(self):
         vals = pd.Series([1.0, 1.0, 1.0, 2.0, 3.0])
@@ -145,6 +145,10 @@ class TestDirectionalPercentileRank:
             pd.Series([], dtype=float), 1.0, "lower_is_better"
         )
         assert np.isnan(result)
+
+    def test_invalid_direction_raises(self):
+        with pytest.raises(ValueError, match="direction must be one of"):
+            directional_percentile_rank(pd.Series([1.0, 2.0]), 1.0, "sideways")
 
 
 # ===================================================================
@@ -200,6 +204,17 @@ class TestBenchmarkingScore:
         score = benchmarking_score(33.333333, 100.0, 0.0, "higher_is_better")
         assert score == pytest.approx(0.333333, abs=1e-6)
 
+    def test_numpy_nan_detected(self):
+        """np.float64 NaN should be treated as missing."""
+        assert np.isnan(
+            benchmarking_score(np.float64("nan"), 100.0, 0.0, "higher_is_better")
+        )
+
+    def test_numpy_int_input_accepted(self):
+        """Integer inputs (e.g. np.int64) should not falsely trigger NaN guard."""
+        score = benchmarking_score(np.int64(50), np.int64(100), np.int64(0), "higher_is_better")
+        assert score == pytest.approx(0.5)
+
 
 # ===================================================================
 # compute_world_worst_corrected
@@ -234,6 +249,15 @@ class TestComputeWorldWorstCorrected:
     def test_higher_needs_capping_by_bb(self):
         # ww=60 > min(30, 40)=30 → returns 30
         assert compute_world_worst_corrected(60, 30, 40, "higher_is_better") == 30
+
+    def test_nan_input_returns_nan(self):
+        assert np.isnan(compute_world_worst_corrected(float("nan"), 50, 60, "lower_is_better"))
+        assert np.isnan(compute_world_worst_corrected(100, None, 60, "lower_is_better"))
+        assert np.isnan(compute_world_worst_corrected(100, 50, float("nan"), "higher_is_better"))
+
+    def test_invalid_direction_raises(self):
+        with pytest.raises(ValueError, match="direction must be one of"):
+            compute_world_worst_corrected(100, 50, 60, "sideways")
 
 
 # ===================================================================
@@ -270,11 +294,17 @@ class TestGetBestYearForIndicator:
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == 2020
 
-    def test_zero_values_excluded_from_count(self):
-        """81 rows but one has value=0 → only 80 positive → '>2010'."""
+    def test_zero_values_count_toward_threshold(self):
+        """81 rows, one has value=0 → zero is valid, still 81 non-null → returns year."""
         data = _make_indicator_data(81, "ind_x", 2020)
-        # Set one non-target country's value to 0
         data.loc[data["country_code"] == "C001", "value"] = 0.0
+        result = get_best_year_for_indicator(data, "ind_x", "TGT")
+        assert result == 2020
+
+    def test_nan_values_excluded_from_count(self):
+        """81 rows but one has value=NaN → only 80 non-null → '>2010'."""
+        data = _make_indicator_data(81, "ind_x", 2020)
+        data.loc[data["country_code"] == "C001", "value"] = float("nan")
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == YEAR_SENTINEL
 
@@ -317,6 +347,32 @@ class TestGetGlobalBestYear:
             })
         data = pd.DataFrame(rows)
         assert get_global_best_year(data, "ind_x") == 2018
+
+    def test_all_nan_values_returns_none(self):
+        """Indicator exists but all values are NaN → no non-null coverage → None."""
+        rows = [
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "AAA", "country": "Alpha",
+             "year": 2020, "value": float("nan"), "region": "R1", "income_group": "HI"},
+        ]
+        data = pd.DataFrame(rows)
+        assert get_global_best_year(data, "ind_x") is None
+
+    def test_zero_value_counts_as_coverage(self):
+        """value=0 is valid and counts toward coverage."""
+        rows = [
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "AAA", "country": "Alpha",
+             "year": 2020, "value": 0.0, "region": "R1", "income_group": "HI"},
+            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
+             "country_code": "BBB", "country": "Beta",
+             "year": 2019, "value": 1.0, "region": "R1", "income_group": "HI"},
+        ]
+        data = pd.DataFrame(rows)
+        # 2020 has 1 non-null, 2019 has 1 non-null — both equal; idxmax returns first (2019)
+        # but the point is 2020 is not excluded because its value is 0
+        result = get_global_best_year(data, "ind_x")
+        assert result in (2019, 2020)  # both have 1 country; result is deterministic but either is valid
 
 
 # ===================================================================

@@ -61,8 +61,9 @@ def get_best_year_for_indicator(
 
     Rules (Notes sheet):
       1. Take the country's most recent year with data.
-      2. If > 80 countries globally have data (value > 0) in that year → use it.
-      3. Otherwise → use the post-2010 year with the highest global coverage.
+      2. If > 80 countries globally have non-null data in that year → use it.
+      3. Otherwise → return YEAR_SENTINEL (">2010"). The caller is responsible
+         for averaging all post-2010 observations for the country and comparison pool.
 
     Returns
     -------
@@ -77,10 +78,10 @@ def get_best_year_for_indicator(
 
     max_year = int(country_years.max())
 
-    # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, ">0")
-    # Only counts rows with a strictly positive value — excludes NaN / blank / zero.
+    # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, "<>")
+    # Counts rows with a non-null value — excludes NaN / blank but includes zero.
     count_max_year = ind_data[
-        (ind_data["year"] == max_year) & (ind_data["value"] > 0)
+        (ind_data["year"] == max_year) & (ind_data["value"].notna())
     ]["country_code"].nunique()
     # Excel uses strict ">80", not ">=80"
     if count_max_year > MIN_COUNTRIES_FOR_LATEST:
@@ -110,7 +111,13 @@ def get_global_best_year(
     ind_data = data[data["indicator_short"] == indicator]
     if ind_data.empty:
         return None
-    coverage = ind_data.groupby("year")["country_code"].nunique()
+    coverage = (
+        ind_data[ind_data["value"].notna()]
+        .groupby("year")["country_code"]
+        .nunique()
+    )
+    if coverage.empty:
+        return None
     best_global_year = int(coverage.idxmax())
     return best_global_year
 
@@ -151,7 +158,14 @@ def percentile_rank_inc(values: pd.Series, target: float) -> float:
     Excel PERCENTRANK.INC(array, x).
 
     Returns (count of values ≤ target − 1) / (n − 1).
-    Result is in [0, 1]. Returns NaN if array has fewer than 2 values.
+    Result is in [0, 1].
+
+    Returns NaN if:
+    - array is empty (n = 0)
+    - target is below the minimum of the array (Excel returns #N/A)
+
+    Returns 0.0 for a single-element array (n = 1) — a deliberate deviation
+    from Excel (#DIV/0!) to avoid propagating errors for sparse data.
     """
     arr = values.dropna().values
     n   = len(arr)
@@ -160,7 +174,12 @@ def percentile_rank_inc(values: pd.Series, target: float) -> float:
     if n == 1:
         return 0.0
     below_or_equal = np.sum(arr <= target)
+    if below_or_equal == 0:
+        return np.nan  # target below all values → Excel #N/A
     return (below_or_equal - 1) / (n - 1)
+
+
+_VALID_DIRECTIONS = {"lower_is_better", "higher_is_better"}
 
 
 def directional_percentile_rank(
@@ -175,7 +194,13 @@ def directional_percentile_rank(
     direction = "higher_is_better" → standard rank
 
     Returns a value in [0, 1] where 1 = best performance.
+
+    Raises ValueError for unrecognised direction strings.
     """
+    if direction not in _VALID_DIRECTIONS:
+        raise ValueError(
+            f"direction must be one of {_VALID_DIRECTIONS}, got '{direction}'"
+        )
     raw = percentile_rank_inc(values, target)
     if np.isnan(raw):
         return np.nan
@@ -202,10 +227,7 @@ def benchmarking_score(
     float in [0, 1]  – normalised score
     np.nan           – any input is missing, denominator is zero, or score outside [0, 1]
     """
-    if any(
-        v is None or (isinstance(v, float) and np.isnan(v))
-        for v in [country_value, benchmark_best, world_worst_corrected]
-    ):
+    if any(pd.isna(v) for v in [country_value, benchmark_best, world_worst_corrected]):
         return np.nan
 
     denom = world_worst_corrected - benchmark_best
@@ -231,7 +253,16 @@ def compute_world_worst_corrected(
 
     Ensures world_worst stays on the correct side of both benchmark_best
     and country_value so the benchmarking score is well-defined.
+
+    Returns NaN if any numeric input is None or NaN.
+    Raises ValueError for unrecognised direction strings.
     """
+    if any(pd.isna(v) for v in [world_worst, benchmark_best, country_value]):
+        return np.nan
+    if direction not in _VALID_DIRECTIONS:
+        raise ValueError(
+            f"direction must be one of {_VALID_DIRECTIONS}, got '{direction}'"
+        )
     if direction == "lower_is_better":
         return max(world_worst, max(benchmark_best, country_value))
     else:
@@ -334,10 +365,10 @@ def build_percentile_rank_table(
         if country_vals.empty:
             continue
 
-        # Use custom rank_fn if provided, otherwise default to directional_percentile_rank    
+        # Use custom rank_fn if provided, otherwise default to directional_percentile_rank
         _rank = rank_fn or directional_percentile_rank
-        
-        for cc, val in country_vals.items(): 
+
+        for cc, val in country_vals.items():
             pr = _rank(country_vals, val, direction)
             records.append({
                 "country_code":    cc,
