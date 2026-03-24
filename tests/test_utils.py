@@ -104,8 +104,8 @@ class TestPercentileRankInc:
 
     def test_target_below_range(self):
         vals = pd.Series([1.0, 2.0, 3.0])
-        # 0 values <= 0 → (0-1)/(3-1) = -0.5  (outside [0,1] — matches Excel error)
-        assert percentile_rank_inc(vals, 0.0) == pytest.approx(-0.5)
+        # target below all values → Excel #N/A → NaN
+        assert np.isnan(percentile_rank_inc(vals, 0.0))
 
     def test_duplicate_values(self):
         vals = pd.Series([1.0, 1.0, 1.0, 2.0, 3.0])
@@ -145,6 +145,10 @@ class TestDirectionalPercentileRank:
             pd.Series([], dtype=float), 1.0, "lower_is_better"
         )
         assert np.isnan(result)
+
+    def test_invalid_direction_raises(self):
+        with pytest.raises(ValueError, match="direction must be one of"):
+            directional_percentile_rank(pd.Series([1.0, 2.0]), 1.0, "sideways")
 
 
 # ===================================================================
@@ -200,6 +204,17 @@ class TestBenchmarkingScore:
         score = benchmarking_score(33.333333, 100.0, 0.0, "higher_is_better")
         assert score == pytest.approx(0.333333, abs=1e-6)
 
+    def test_numpy_nan_detected(self):
+        """np.float64 NaN should be treated as missing."""
+        assert np.isnan(
+            benchmarking_score(np.float64("nan"), 100.0, 0.0, "higher_is_better")
+        )
+
+    def test_numpy_int_input_accepted(self):
+        """Integer inputs (e.g. np.int64) should not falsely trigger NaN guard."""
+        score = benchmarking_score(np.int64(50), np.int64(100), np.int64(0), "higher_is_better")
+        assert score == pytest.approx(0.5)
+
 
 # ===================================================================
 # compute_world_worst_corrected
@@ -234,6 +249,15 @@ class TestComputeWorldWorstCorrected:
     def test_higher_needs_capping_by_bb(self):
         # ww=60 > min(30, 40)=30 → returns 30
         assert compute_world_worst_corrected(60, 30, 40, "higher_is_better") == 30
+
+    def test_nan_input_returns_nan(self):
+        assert np.isnan(compute_world_worst_corrected(float("nan"), 50, 60, "lower_is_better"))
+        assert np.isnan(compute_world_worst_corrected(100, None, 60, "lower_is_better"))
+        assert np.isnan(compute_world_worst_corrected(100, 50, float("nan"), "higher_is_better"))
+
+    def test_invalid_direction_raises(self):
+        with pytest.raises(ValueError, match="direction must be one of"):
+            compute_world_worst_corrected(100, 50, 60, "sideways")
 
 
 # ===================================================================
