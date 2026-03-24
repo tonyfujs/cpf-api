@@ -132,12 +132,16 @@ def get_data(
 def get_indicators():
     """
     Return the indicator catalogue as a list of records with
-    ``short_name`` and ``full_name`` columns (ingestible as a DataFrame).
+    ``short_name``, ``full_name``, and ``sub_category`` columns (ingestible as a DataFrame).
     Only indicators present in indicators.yaml are included.
     """
     selected = set(_indicators)
     records = [
-        {"short_name": ind["short_name"], "full_name": ind["full_name"]}
+        {
+            "short_name": ind["short_name"],
+            "full_name": ind["full_name"],
+            "sub_category": ind["sub_category"],
+        }
         for ind in INDICATOR_CATALOGUE
         if ind["short_name"] in selected
     ]

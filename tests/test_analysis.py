@@ -163,6 +163,7 @@ class TestPreprocessDataStructure:
             expected_cols = {
                 "sector", "indicator_full", "indicator_short",
                 "direction", "benchmarking_score", "percentile_rank",
+                "sub_category",
             }
             assert expected_cols.issubset(set(graphs.columns))
 
@@ -769,3 +770,146 @@ class TestBuildSectorMeans:
         result = _build_sector_means(bar_df, "LCN", set())
         assert len(result) == 2
         assert set(result["sector"]) == {"Agriculture", "Water"}
+
+    # ------------------------------------------------------------------
+    # Sub-category weighted averaging — correctness
+    # ------------------------------------------------------------------
+
+    def test_unequal_subcategory_sizes_weights_equally(self, monkeypatch):
+        """4 indicators in sub-cat A (all 0.8), 2 in sub-cat B (all 0.2).
+        Flat mean would be (4*0.8 + 2*0.2)/6 ≈ 0.6; weighted = (0.8+0.2)/2 = 0.5 → 50.0."""
+        df = pd.DataFrame([
+            {"sector": "Agri", "indicator_short": "a1", "country_pr": 0.8},
+            {"sector": "Agri", "indicator_short": "a2", "country_pr": 0.8},
+            {"sector": "Agri", "indicator_short": "a3", "country_pr": 0.8},
+            {"sector": "Agri", "indicator_short": "a4", "country_pr": 0.8},
+            {"sector": "Agri", "indicator_short": "b1", "country_pr": 0.2},
+            {"sector": "Agri", "indicator_short": "b2", "country_pr": 0.2},
+        ])
+        sub_map = {"a1": "A", "a2": "A", "a3": "A", "a4": "A", "b1": "B", "b2": "B"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", set())
+        agr = result[result["sector"] == "Agri"]
+        assert agr.iloc[0]["country_pr"] == pytest.approx(50.0)
+
+    def test_three_subcategories_unequal_sizes(self, monkeypatch):
+        """sub-cats X (1 indicator, 0.0), Y (3 indicators, 1.0), Z (2 indicators, 0.5).
+        Weighted mean = (0.0 + 1.0 + 0.5)/3 ≈ 0.5 → 50.0."""
+        df = pd.DataFrame([
+            {"sector": "Env", "indicator_short": "x1", "country_pr": 0.0},
+            {"sector": "Env", "indicator_short": "y1", "country_pr": 1.0},
+            {"sector": "Env", "indicator_short": "y2", "country_pr": 1.0},
+            {"sector": "Env", "indicator_short": "y3", "country_pr": 1.0},
+            {"sector": "Env", "indicator_short": "z1", "country_pr": 0.5},
+            {"sector": "Env", "indicator_short": "z2", "country_pr": 0.5},
+        ])
+        sub_map = {"x1": "X", "y1": "Y", "y2": "Y", "y3": "Y", "z1": "Z", "z2": "Z"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", set())
+        env = result[result["sector"] == "Env"]
+        assert env.iloc[0]["country_pr"] == pytest.approx(50.0)
+
+    def test_equal_subcategories_equal_size_matches_flat_mean(self, monkeypatch):
+        """2 sub-cats × 2 indicators; weighted and flat mean are identical."""
+        df = pd.DataFrame([
+            {"sector": "Agri", "indicator_short": "a1", "country_pr": 0.4},
+            {"sector": "Agri", "indicator_short": "a2", "country_pr": 0.6},
+            {"sector": "Agri", "indicator_short": "b1", "country_pr": 0.2},
+            {"sector": "Agri", "indicator_short": "b2", "country_pr": 0.8},
+        ])
+        sub_map = {"a1": "A", "a2": "A", "b1": "B", "b2": "B"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", set())
+        agr = result[result["sector"] == "Agri"]
+        # mean(A)=0.5, mean(B)=0.5 → 50.0; flat mean also 0.5 → 50.0
+        assert agr.iloc[0]["country_pr"] == pytest.approx(50.0)
+
+    def test_all_none_subcategory_falls_back_to_simple_mean(self, monkeypatch):
+        """Indicators with sub_category=None all share one group → simple mean."""
+        df = pd.DataFrame([
+            {"sector": "Water", "indicator_short": "w1", "country_pr": 0.2},
+            {"sector": "Water", "indicator_short": "w2", "country_pr": 0.4},
+            {"sector": "Water", "indicator_short": "w3", "country_pr": 0.9},
+        ])
+        # None values → __ungrouped__ → single group → mean = (0.2+0.4+0.9)/3
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", {"w1": None, "w2": None, "w3": None})
+        result = _build_sector_means(df, "LCN", set())
+        water = result[result["sector"] == "Water"]
+        assert water.iloc[0]["country_pr"] == pytest.approx((0.2 + 0.4 + 0.9) / 3 * 100)
+
+    def test_mixed_none_and_named_subcategory(self, monkeypatch):
+        """None indicators form one group; named indicators form their own group."""
+        df = pd.DataFrame([
+            {"sector": "Soc", "indicator_short": "s1", "country_pr": 0.6},
+            {"sector": "Soc", "indicator_short": "s2", "country_pr": 0.8},  # None group: mean=0.7
+            {"sector": "Soc", "indicator_short": "s3", "country_pr": 0.2},  # "special" group: mean=0.2
+        ])
+        sub_map = {"s1": None, "s2": None, "s3": "special"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", set())
+        soc = result[result["sector"] == "Soc"]
+        # mean(__ungrouped__)=0.7, mean(special)=0.2 → sector mean = (0.7+0.2)/2 * 100 = 45.0
+        assert soc.iloc[0]["country_pr"] == pytest.approx(45.0)
+
+    # ------------------------------------------------------------------
+    # Sub-category weighted averaging — missing data / empty sub-categories
+    # ------------------------------------------------------------------
+
+    def test_subcategory_with_all_nan_column_is_skipped(self, monkeypatch):
+        """Sub-cat B has NaN for the column → skipped; result uses sub-cat A only."""
+        df = pd.DataFrame([
+            {"sector": "Clim", "indicator_short": "a1", "country_pr": 0.6},
+            {"sector": "Clim", "indicator_short": "b1", "country_pr": float("nan")},
+        ])
+        sub_map = {"a1": "A", "b1": "B"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", set())
+        clim = result[result["sector"] == "Clim"]
+        # Only sub-cat A contributes: 0.6 * 100 = 60.0
+        assert clim.iloc[0]["country_pr"] == pytest.approx(60.0)
+
+    def test_excluded_subcategory_removed_others_unaffected(self, monkeypatch):
+        """All of sub-cat A's indicators excluded → sector mean uses sub-cat B only."""
+        df = pd.DataFrame([
+            {"sector": "Agri", "indicator_short": "a1", "country_pr": 0.9},
+            {"sector": "Agri", "indicator_short": "a2", "country_pr": 0.9},
+            {"sector": "Agri", "indicator_short": "b1", "country_pr": 0.4},
+            {"sector": "Agri", "indicator_short": "b2", "country_pr": 0.6},
+        ])
+        sub_map = {"a1": "A", "a2": "A", "b1": "B", "b2": "B"}
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", sub_map)
+        result = _build_sector_means(df, "LCN", {"a1", "a2"})
+        agr = result[result["sector"] == "Agri"]
+        # sub-cat A excluded; sub-cat B mean = 0.5 → 50.0
+        assert agr.iloc[0]["country_pr"] == pytest.approx(50.0)
+
+    def test_single_indicator_in_subcategory(self, monkeypatch):
+        """Sub-cat with one indicator → mean equals that indicator's value."""
+        df = pd.DataFrame([
+            {"sector": "Env", "indicator_short": "e1", "country_pr": 0.75},
+        ])
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", {"e1": "solo"})
+        result = _build_sector_means(df, "LCN", set())
+        env = result[result["sector"] == "Env"]
+        assert env.iloc[0]["country_pr"] == pytest.approx(75.0)
+
+    def test_single_indicator_no_subcategory(self, monkeypatch):
+        """Single indicator with sub_category=None → sector mean equals that value × 100."""
+        df = pd.DataFrame([
+            {"sector": "Water", "indicator_short": "w1", "country_pr": 0.35},
+        ])
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", {"w1": None})
+        result = _build_sector_means(df, "LCN", set())
+        water = result[result["sector"] == "Water"]
+        assert water.iloc[0]["country_pr"] == pytest.approx(35.0)
+
+    def test_unknown_indicator_short_treated_as_ungrouped(self, monkeypatch):
+        """Indicator not in INDICATOR_SUBCATEGORY → treated as None → __ungrouped__."""
+        df = pd.DataFrame([
+            {"sector": "Agri", "indicator_short": "unknown_ind", "country_pr": 0.5},
+        ])
+        # Empty map — indicator not present → .map() returns NaN → fillna("__ungrouped__")
+        monkeypatch.setattr("src.analysis.INDICATOR_SUBCATEGORY", {})
+        result = _build_sector_means(df, "LCN", set())
+        agr = result[result["sector"] == "Agri"]
+        assert agr.iloc[0]["country_pr"] == pytest.approx(50.0)

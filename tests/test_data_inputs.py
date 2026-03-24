@@ -15,6 +15,7 @@ from src.data_inputs import (
     INDICATOR_DIRECTION,
     INDICATOR_FULLNAME,
     INDICATOR_SECTOR,
+    INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
     REGION_FULL_TO_ABBREV,
     VALID_BENCHMARK_TYPES,
@@ -32,7 +33,7 @@ from src.data_inputs import (
 class TestIndicatorCatalogue:
 
     def test_catalogue_has_expected_count(self):
-        assert len(INDICATOR_CATALOGUE) == 37
+        assert len(INDICATOR_CATALOGUE) == 39
 
     def test_every_indicator_has_required_keys(self):
         required = {"short_name", "full_name", "sector", "direction"}
@@ -62,6 +63,17 @@ class TestIndicatorCatalogue:
         actual_sectors = {ind["sector"] for ind in INDICATOR_CATALOGUE}
         assert actual_sectors == expected_sectors
 
+    def test_every_indicator_has_sub_category_key(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert "sub_category" in ind, f"Missing sub_category key in {ind['short_name']}"
+
+    def test_sub_category_is_string_or_none(self):
+        for ind in INDICATOR_CATALOGUE:
+            val = ind["sub_category"]
+            assert val is None or isinstance(val, str), (
+                f"sub_category for {ind['short_name']} must be str or None, got {type(val)}"
+            )
+
 
 # ===================================================================
 # Derived lookup dicts
@@ -82,11 +94,15 @@ class TestDerivedDicts:
             assert INDICATOR_FULLNAME[ind["short_name"]] == ind["full_name"]
 
     def test_all_indicators_length(self):
-        assert len(ALL_INDICATORS) == 37
+        assert len(ALL_INDICATORS) == 39
 
     def test_all_indicators_order_matches_catalogue(self):
         expected = [ind["short_name"] for ind in INDICATOR_CATALOGUE]
         assert ALL_INDICATORS == expected
+
+    def test_indicator_subcategory_consistent(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert INDICATOR_SUBCATEGORY[ind["short_name"]] == ind["sub_category"]
 
 
 # ===================================================================

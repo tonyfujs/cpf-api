@@ -58,6 +58,7 @@ from src.data_inputs import (
     INDICATOR_DIRECTION,
     INDICATOR_FULLNAME,
     INDICATOR_SECTOR,
+    INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
     REGION_FULL_TO_ABBREV,
     VALID_BENCHMARK_TYPES,
@@ -427,8 +428,15 @@ def _build_sector_means(
     """
     Compute sector-level mean percentile ranks from per-indicator bar chart rows.
 
-    Excluded indicators (aggregation_exclusions) are filtered out before
-    computing means. Values are scaled to 0-100.
+    Sub-categories (from INDICATOR_SUBCATEGORY) are weighted equally regardless
+    of how many indicators each contains: the mean is first computed within each
+    sub-category, then those sub-category means are averaged. Indicators whose
+    sub_category is None are grouped together as a single implicit sub-category.
+    Sub-categories that have no valid (non-NaN) values for a column are skipped
+    for that column so they do not suppress valid data.
+
+    Excluded indicators (aggregation_exclusions) are filtered out before any
+    averaging. Values are scaled to 0-100.
 
     Returns a DataFrame sorted by sector, or an empty DataFrame if df_bar is empty.
     """
@@ -442,14 +450,27 @@ def _build_sector_means(
     sector_mean_rows = []
 
     for sect, grp in df_bar.groupby("sector"):
-        grp_included = grp[~grp["indicator_short"].isin(aggregation_exclusions)]
+        grp_included = grp[~grp["indicator_short"].isin(aggregation_exclusions)].copy()
         if grp_included.empty:
             continue
+
+        # Map each indicator to its sub-category; None → "__ungrouped__" so all
+        # None indicators share one implicit group (backward-compatible behaviour).
+        grp_included["sub_category"] = (
+            grp_included["indicator_short"]
+            .map(INDICATOR_SUBCATEGORY)
+            .fillna("__ungrouped__")
+        )
+
         row = {"sector": sect}
         for col in bar_pr_cols:
             if col in grp_included.columns:
-                vals = pd.to_numeric(grp_included[col], errors="coerce").dropna()
-                row[col] = round(float(vals.mean() * 100), 2) if not vals.empty else None
+                sub_means = []
+                for _, sub_grp in grp_included.groupby("sub_category"):
+                    vals = pd.to_numeric(sub_grp[col], errors="coerce").dropna()
+                    if not vals.empty:
+                        sub_means.append(float(vals.mean()))
+                row[col] = round(float(np.mean(sub_means) * 100), 2) if sub_means else None
         sector_mean_rows.append(row)
 
     return _to_df(sector_mean_rows, ["sector"])
@@ -553,6 +574,8 @@ def preprocess_data(
     df_tables = _to_df(tables_rows, ["sector", "indicator_short"])
     df_bar    = _to_df(bar_chart_rows, ["sector", "indicator_short"])
     df_graphs = _to_df(graphs_rows, ["sector", "indicator_full"])
+    if not df_graphs.empty:
+        df_graphs["sub_category"] = df_graphs["indicator_short"].map(INDICATOR_SUBCATEGORY)
 
     # ── Step 6: Sector-level aggregates ────────────────────────────────────
     df_bar_sector_means = _build_sector_means(

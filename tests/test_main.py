@@ -201,6 +201,7 @@ class TestIndicatorsEndpoint:
         if data:
             assert "short_name" in data[0]
             assert "full_name" in data[0]
+            assert "sub_category" in data[0]
 
     def test_only_selected_indicators(self, client):
         resp = client.get("/indicators")
