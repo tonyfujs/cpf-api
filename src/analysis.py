@@ -7,7 +7,7 @@ Single entry point
 ------------------
     preprocess_data(data, ref, country_code, benchmark)
 
-Returns a dict of three DataFrames that replicate the three Excel output sheets,
+Returns a dict of four DataFrames that replicate the four Excel output sheets,
 computed entirely from the 'Data' and 'Ref' sheets:
 
     "tables"
@@ -118,46 +118,30 @@ def _resolve_country_window(
         return None, pd.DataFrame()
 
     if country_year == YEAR_SENTINEL:
-        # Pool = every country's average of its post-2010 observations
-        post2010 = data[
+        mask = (
             (data["indicator_short"] == indicator)
             & (data["year"] > MIN_YEAR_CUTOFF)
-        ]
-        pool_df = (
-            post2010
-            .groupby("country_code")
-            .agg(
-                value        = ("value",        "mean"),
-                region       = ("region",        "first"),
-                income_group = ("income_group",  "first"),
-            )
-            .reset_index()
-            .dropna(subset=["value"])
         )
-        country_rows = pool_df[pool_df["country_code"] == country_code]["value"]
-        country_val  = float(country_rows.iloc[0]) if not country_rows.empty else None
-        return country_val, pool_df
-
     else:
-        # Single year
-        ind_yr = data[
+        mask = (
             (data["indicator_short"] == indicator)
             & (data["year"] == country_year)
-        ]
-        pool_df = (
-            ind_yr
-            .groupby("country_code")
-            .agg(
-                value        = ("value",        "mean"),
-                region       = ("region",        "first"),
-                income_group = ("income_group",  "first"),
-            )
-            .reset_index()
-            .dropna(subset=["value"])
         )
-        country_rows = pool_df[pool_df["country_code"] == country_code]["value"]
-        country_val  = float(country_rows.iloc[0]) if not country_rows.empty else None
-        return country_val, pool_df
+
+    pool_df = (
+        data[mask]
+        .groupby("country_code")
+        .agg(
+            value        = ("value",        "mean"),
+            region       = ("region",        "first"),
+            income_group = ("income_group",  "first"),
+        )
+        .reset_index()
+        .dropna(subset=["value"])
+    )
+    country_rows = pool_df[pool_df["country_code"] == country_code]["value"]
+    country_val  = float(country_rows.iloc[0]) if not country_rows.empty else None
+    return country_val, pool_df
 
 
 # ---------------------------------------------------------------------------
@@ -213,8 +197,12 @@ def _validate_and_classify(
         bench_col = "income_group"
         bench_label = income_group
 
-    if bench_label is None:
+    if ref[ref["country_code"] == country_code].empty:
         raise ValueError(f"Country '{country_code}' not found in reference table.")
+    if bench_label is None:
+        raise ValueError(
+            f"Country '{country_code}' has no {bench_col} classification in the reference table."
+        )
 
     # Only process indicators that appear in the data
     available = set(data["indicator_short"].unique())
@@ -224,7 +212,6 @@ def _validate_and_classify(
         missing = set(indicators) - available
         if missing:
             raise ValueError(f"Indicators not found in data: {missing}")
-        indicators = [i for i in indicators if i in available]  # preserves order
 
     return bench_col, bench_label, region, income_group, region_abbrev, indicators
 
@@ -296,23 +283,27 @@ def _build_bar_chart_row(
     if pr_global_slice.empty:
         return None
 
-    # Country's own PR at global best year
+    # Country's own PR at global best year.
+    # Normalise NaN rank to None for consistent downstream handling.
     country_pr_row = pr_global_slice[
         pr_global_slice["country_code"] == country_code
     ]
-    country_pr = (
-        float(country_pr_row.iloc[0]["percentile_rank"])
-        if not country_pr_row.empty else None
-    )
+    if not country_pr_row.empty:
+        _raw_pr = float(country_pr_row.iloc[0]["percentile_rank"])
+        country_pr = None if np.isnan(_raw_pr) else _raw_pr
+    else:
+        country_pr = None
 
-    # Attach group labels for averaging
+    # Attach group labels for averaging.
+    # drop_duplicates(subset) ensures one row per country_code so the join
+    # does not create Cartesian product rows when raw data has duplicates.
     ind_global_data = data[
         (data["indicator_short"] == indicator)
         & (data["year"] == global_year)
     ]
     pr_with_groups = pr_global_slice.set_index("country_code").join(
         ind_global_data[["country_code", "income_group", "region"]]
-        .drop_duplicates()
+        .drop_duplicates(subset=["country_code"])
         .set_index("country_code"),
         how="left",
     )
@@ -547,7 +538,7 @@ def preprocess_data(
         country_val, pool_df = _resolve_country_window(
             data, country_code, indicator, country_year
         )
-        best_year_label = YEAR_SENTINEL if country_year == YEAR_SENTINEL else country_year
+        best_year_label = country_year
 
         row = _build_tables_row(
             pool_df, country_val, bench_col, bench_label,

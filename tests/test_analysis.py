@@ -179,6 +179,8 @@ class TestPreprocessDataValidation:
         with pytest.raises(ValueError, match="not found in reference table"):
             preprocess_data(analysis_data, analysis_ref, "ZZZ", "income_group")
 
+
+
     def test_invalid_indicators_raises(self, analysis_data, analysis_ref):
         with pytest.raises(ValueError, match="Indicators not found"):
             preprocess_data(
@@ -438,6 +440,17 @@ class TestValidateAndClassify:
                 analysis_data, analysis_ref, "ZZZ", "income_group", None
             )
 
+    def test_null_classification_raises_distinct_error(self, analysis_data):
+        """Country in ref table but with null bench_col value raises a distinct error."""
+        ref_null = pd.DataFrame([
+            {"country_code": "PER", "country_name": "Peru",
+             "region": "Latin America & Caribbean", "income_group": None},
+        ])
+        with pytest.raises(ValueError, match="has no income_group classification"):
+            _validate_and_classify(
+                analysis_data, ref_null, "PER", "income_group", None
+            )
+
     def test_filters_to_available_indicators(self, analysis_data, analysis_ref):
         *_, indicators = _validate_and_classify(
             analysis_data, analysis_ref, "PER", "income_group", None
@@ -628,6 +641,36 @@ class TestBuildBarChartRow:
             "Latin America & Caribbean", "LCN",
         )
         assert "mean_pr_LCN" in row
+
+    def test_duplicate_raw_rows_do_not_inflate_group_mean(self, pr_table):
+        """Duplicate rows per country in raw data must not create Cartesian product rows."""
+        # PER appears twice with identical group labels (duplicated raw data)
+        dup_data = pd.DataFrame([
+            ("Agriculture", "Cereal yield", "cereal_yield",
+             "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Agriculture", "Cereal yield", "cereal_yield",
+             "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Agriculture", "Cereal yield", "cereal_yield",
+             "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
+            ("Agriculture", "Cereal yield", "cereal_yield",
+             "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Agriculture", "Cereal yield", "cereal_yield",
+             "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
+        ], columns=[
+            "sector", "indicator", "indicator_short", "country_code",
+            "country", "year", "value", "region", "income_group",
+        ])
+        row_no_dup = _build_bar_chart_row(
+            dup_data.drop_duplicates(), pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+        )
+        row_with_dup = _build_bar_chart_row(
+            dup_data, pr_table, "PER", "cereal_yield", 2018,
+            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+        )
+        # Group means should be identical whether raw data has duplicates or not
+        assert row_no_dup["mean_pr_UMI"] == pytest.approx(row_with_dup["mean_pr_UMI"])
+        assert row_no_dup["mean_pr_LCN"] == pytest.approx(row_with_dup["mean_pr_LCN"])
 
 
 # ===================================================================
