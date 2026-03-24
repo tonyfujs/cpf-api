@@ -173,10 +173,11 @@ def percentile_rank_inc(values: pd.Series, target: float) -> float:
         return np.nan
     if n == 1:
         return 0.0
-    below_or_equal = np.sum(arr <= target)
-    if below_or_equal == 0:
+    if np.sum(arr <= target) == 0:
         return np.nan  # target below all values → Excel #N/A
-    return (below_or_equal - 1) / (n - 1)
+    if target > arr.max():
+        return 1.0     # target above maximum → rank 1
+    return np.sum(arr < target) / (n - 1)
 
 
 _VALID_DIRECTIONS = {"lower_is_better", "higher_is_better"}

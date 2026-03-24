@@ -109,13 +109,13 @@ class TestPercentileRankInc:
 
     def test_duplicate_values(self):
         vals = pd.Series([1.0, 1.0, 1.0, 2.0, 3.0])
-        # count(<=1) = 3, n=5 → (3-1)/(5-1) = 0.5
-        assert percentile_rank_inc(vals, 1.0) == 0.5
+        # Excel: count(< 1) = 0, n=5 → 0/(5-1) = 0.0 (rank of first occurrence)
+        assert percentile_rank_inc(vals, 1.0) == 0.0
 
     def test_all_same_values(self):
         vals = pd.Series([5.0, 5.0, 5.0, 5.0])
-        # count(<=5) = 4, n=4 → (4-1)/(4-1) = 1.0
-        assert percentile_rank_inc(vals, 5.0) == 1.0
+        # Excel: count(< 5) = 0, n=4 → 0/(4-1) = 0.0 (all at minimum position)
+        assert percentile_rank_inc(vals, 5.0) == 0.0
 
 
 # ===================================================================
