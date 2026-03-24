@@ -2,10 +2,10 @@
     "https://w0lxdrconn01.worldbank.org:443": {
         "server_url": "https://w0lxdrconn01.worldbank.org:443",
         "filename": "C:\\WBG\\wb-projects\\cross-support\\posit-connect-cpf\\cpf-api",
-        "app_url": "https://w0lxdrconn01.worldbank.org/content/052b8b41-b087-43fc-bd77-5038eec47ebe/",
-        "app_id": "1401",
-        "app_guid": "052b8b41-b087-43fc-bd77-5038eec47ebe",
-        "title": "cpf-api",
+        "app_url": "https://w0lxdrconn01.worldbank.org/content/677e8185-f447-49fd-b322-290f427ce065/",
+        "app_id": "1403",
+        "app_guid": "677e8185-f447-49fd-b322-290f427ce065",
+        "title": "cpf-api-DEV",
         "app_mode": "python-fastapi",
         "app_store_version": 1
     }

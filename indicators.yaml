@@ -7,9 +7,7 @@
 Agriculture:
   - food_price_inflation
   - ipc_phase3_plus_population
-  - agrifood_ghg_emissions_co2e
   - stunting_height_for_age_pct
-  - crops_and_livestock_products_cereals
   - cereal_yield
   - "population%_unable_to_afford_health_ diet"
 
@@ -17,7 +15,6 @@ Climate change:
   - consecutive_dry_days
   - days_heat_index_gt35c
   - total_ghg_emissions
-  - ghg_excl_lulucf_per_capita_tco2e
   - exposure_to_droughts
   - flood_occurrence
 

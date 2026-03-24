@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.27">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>readme</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="README_files/libs/clipboard/clipboard.min.js"></script>
+<script src="README_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="README_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="README_files/libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="README_files/libs/quarto-html/popper.min.js"></script>
+<script src="README_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="README_files/libs/quarto-html/anchor.min.js"></script>
+<link href="README_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="README_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="README_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="README_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="README_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+
+
+
+<section id="cpf-data-analysis-api" class="level1">
+<h1>CPF Data Analysis API</h1>
+<section id="setup" class="level2">
+<h2 class="anchored" data-anchor-id="setup">Setup</h2>
+<section id="create-and-activate-the-virtual-environment" class="level3">
+<h3 class="anchored" data-anchor-id="create-and-activate-the-virtual-environment">1. Create and activate the virtual environment</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> venv .venv</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="bu">source</span> .venv/bin/activate</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="install-dependencies" class="level3">
+<h3 class="anchored" data-anchor-id="install-dependencies">2. Install dependencies</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uv</span> pip install <span class="at">-r</span> requirements.txt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="place-input-files" class="level3">
+<h3 class="anchored" data-anchor-id="place-input-files">3. Place input files</h3>
+<p>The following files must be present before starting the server:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>inputs/GRID_Master_*.xlsx</code></td>
+<td>Source data workbook (gitignored — never committed)</td>
+</tr>
+<tr class="even">
+<td><code>indicators.yaml</code></td>
+<td>Selects which of the 36 catalogue indicators are active</td>
+</tr>
+<tr class="odd">
+<td><code>aggregation_exclusions.yaml</code></td>
+<td>Indicators excluded from sector-level mean calculations</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="run-locally" class="level3">
+<h3 class="anchored" data-anchor-id="run-locally">4. Run locally</h3>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">uvicorn</span> main:app <span class="at">--reload</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<blockquote class="blockquote">
+<p><a href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a> (interactive Swagger UI)</p>
+</blockquote>
+</section>
+</section>
+</section>
+<section id="deploy-to-posit-connect" class="level1">
+<h1>Deploy to Posit Connect</h1>
+<pre><code>uv pip install rsconnect-python
+
+rsconnect deploy fastapi \
+  --server https://&lt;your-connect-url&gt; \
+  --api-key &lt;your-api-key&gt; \
+  --entrypoint main:app \
+  .</code></pre>
+</section>
+<section id="what-is-this-api-about" class="level1">
+<h1>What is this API about</h1>
+<section id="overview-and-outputs" class="level2">
+<h2 class="anchored" data-anchor-id="overview-and-outputs">Overview and outputs</h2>
+<p>This API implements a <strong>country-level benchmarking framework</strong> for up to 36 development indicators (configurable via <code>indicators.yaml</code>) spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.</p>
+<p>Given a target country and a benchmark type (<code>income_group</code> or <code>region</code>), the API answers the question: <em>how does this country perform on each indicator relative to its peers?</em></p>
+<section id="endpoints" class="level3">
+<h3 class="anchored" data-anchor-id="endpoints">Endpoints</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Endpoint</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>GET /get_data?country=&lt;ISO3&gt;&amp;benchmark=&lt;income_group\|region&gt;</code></td>
+<td>Full analysis for one country. Returns four result sets (see below).</td>
+</tr>
+<tr class="even">
+<td><code>GET /indicators</code></td>
+<td>Returns the active indicator catalogue (<code>short_name</code>, <code>full_name</code>), filtered by <code>indicators.yaml</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>GET /regions</code></td>
+<td>Returns the region abbreviation table (<code>region_id</code>, <code>region_name</code>).</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="get_data-output" class="level3">
+<h3 class="anchored" data-anchor-id="get_data-output"><code>/get_data</code> output</h3>
+<p>The endpoint returns a JSON object with four keys:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Key</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>tables</code></td>
+<td>The country’s raw indicator value alongside the mean raw value of its benchmark peer group, at the most relevant data year.</td>
+</tr>
+<tr class="even">
+<td><code>bar_chart</code></td>
+<td>The country’s world percentile rank for each indicator, plus mean percentile ranks broken down by income group and by region, all computed at the year with the highest global data coverage.</td>
+</tr>
+<tr class="odd">
+<td><code>bar_chart_sector_means</code></td>
+<td>Sector-level averages of the percentile ranks above, giving a bird’s-eye view of relative performance by theme. Indicators listed in <code>aggregation_exclusions.yaml</code> are excluded from these means.</td>
+</tr>
+<tr class="even">
+<td><code>graphs</code></td>
+<td>A normalised <strong>benchmarking score</strong> (0–1) and a world <strong>percentile rank</strong> for each indicator, intended as the primary inputs for charting.</td>
+</tr>
+</tbody>
+</table>
+<p>Scores and ranks always account for indicator polarity: for “lower is better” indicators (e.g.&nbsp;GHG emissions), rankings are inverted so that a high score still means good performance.</p>
+</section>
+</section>
+<section id="what-happens-under-the-hood" class="level2">
+<h2 class="anchored" data-anchor-id="what-happens-under-the-hood">What happens under the hood</h2>
+<p>The calculations are a faithful Python re-implementation of the formula logic in the original GRID Excel workbook, spread across four source layers:</p>
+<section id="main.py-fastapi-application" class="level3">
+<h3 class="anchored" data-anchor-id="main.py-fastapi-application"><code>main.py</code> — FastAPI application</h3>
+<p>Loads the Excel data and YAML configuration files once at startup. Exposes the three endpoints listed above and uses <code>_serialize()</code> to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.</p>
+</section>
+<section id="srcdata_inputs.py-io-and-catalogues" class="level3">
+<h3 class="anchored" data-anchor-id="srcdata_inputs.py-io-and-catalogues"><code>src/data_inputs.py</code> — I/O and catalogues</h3>
+<p>All Excel I/O, YAML configuration loading, and static catalogue definitions:</p>
+<ul>
+<li><strong>Constants</strong> — <code>INDICATOR_CATALOGUE</code> (list of 36 indicator definitions), plus derived lookup dicts: <code>INDICATOR_DIRECTION</code>, <code>INDICATOR_SECTOR</code>, <code>INDICATOR_FULLNAME</code>, <code>ALL_INDICATORS</code>. Region and income-group mappings: <code>REGION_ABBREV</code>, <code>INCOME_GROUP_ABBREV</code>, <code>REGION_FULL_TO_ABBREV</code>, <code>VALID_REGIONS</code>, <code>VALID_INCOME_GROUPS</code>, <code>VALID_BENCHMARK_TYPES</code>.</li>
+<li><code>load_raw_data()</code> / <code>load_country_reference()</code> / <code>load_data()</code> — load the Excel workbook’s <em>Data</em> and <em>Ref</em> sheets into tidy DataFrames.</li>
+<li><code>load_indicator_selection()</code> — reads <code>indicators.yaml</code> and returns a flat, ordered list of active indicator short names (validated against the catalogue).</li>
+<li><code>load_aggregation_exclusions()</code> — reads <code>aggregation_exclusions.yaml</code> and returns a set of indicator short names to exclude from sector-level aggregates.</li>
+</ul>
+</section>
+<section id="srcutils.py-pure-formula-functions" class="level3">
+<h3 class="anchored" data-anchor-id="srcutils.py-pure-formula-functions"><code>src/utils.py</code> — pure formula functions</h3>
+<p>Ten stateless functions, each mirroring a specific Excel calculation. No file I/O, no global state.</p>
+<ul>
+<li><code>get_best_year_for_indicator()</code> — selects the most appropriate data year for a given country and indicator. It uses the country’s most recent year <em>if</em> more than 80 countries globally have data in that year; otherwise it falls back to averaging all post-2010 observations (the <code>"&gt;2010"</code> sentinel).</li>
+<li><code>get_global_best_year()</code> — finds the year with the highest global country coverage for each indicator, used as the reference year for the <code>bar_chart</code> output.</li>
+<li><code>get_country_value()</code> — looks up the mean indicator value for a country in a given year (mirrors Excel’s <code>AVERAGEIFS</code>).</li>
+<li><code>percentile_rank_inc()</code> / <code>directional_percentile_rank()</code> — reimplement Excel’s <code>PERCENTRANK.INC</code>, then flip the result for “lower is better” indicators.</li>
+<li><code>compute_world_worst_corrected()</code> — derives a capped “world worst” value that is guaranteed to sit on the correct side of both the country value and the benchmark best, avoiding a denominator flip in the score.</li>
+<li><code>benchmarking_score()</code> — computes <code>(world_worst_corrected − country_value) / (world_worst_corrected − benchmark_best)</code>, a min-max normalisation between the worst and best performers in the benchmark group.</li>
+<li><code>build_percentile_rank_table()</code> — constructs the full country × indicator percentile-rank matrix used for group mean calculations.</li>
+<li><code>group_mean_percentile()</code> — averages percentile ranks across all countries sharing the same income group or region (mirrors <code>AVERAGEIF</code> over the rank matrix).</li>
+<li><code>get_country_classification()</code> — looks up a country’s region and income group from the reference table (mirrors Excel’s <code>INDEX/MATCH</code> on the <em>Ref</em> sheet).</li>
+</ul>
+</section>
+<section id="srcanalysis.py-orchestration" class="level3">
+<h3 class="anchored" data-anchor-id="srcanalysis.py-orchestration"><code>src/analysis.py</code> — orchestration</h3>
+<p>The main entry point is <code>preprocess_data()</code>, which accepts a country code, benchmark type, and optional indicator selection / aggregation exclusions. It delegates to a set of focused internal helpers:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Function</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>_validate_and_classify()</code></td>
+<td>Validates inputs and resolves the country’s region, income group, and benchmark column.</td>
+</tr>
+<tr class="even">
+<td><code>_resolve_country_window()</code></td>
+<td>Resolves the country value and comparison pool for one indicator — handles both single-year and post-2010 averaging.</td>
+</tr>
+<tr class="odd">
+<td><code>_build_tables_row()</code></td>
+<td>Builds one <em>Tables</em> output row: country value vs.&nbsp;benchmark group mean.</td>
+</tr>
+<tr class="even">
+<td><code>_build_bar_chart_row()</code></td>
+<td>Builds one <em>Bar Chart</em> output row: country PR and group-mean PRs at the global best year.</td>
+</tr>
+<tr class="odd">
+<td><code>_build_graphs_row()</code></td>
+<td>Builds one <em>Graphs</em> output row: benchmarking score and world percentile rank.</td>
+</tr>
+<tr class="even">
+<td><code>_build_sector_means()</code></td>
+<td>Computes sector-level mean percentile ranks from the per-indicator bar chart rows.</td>
+</tr>
+<tr class="odd">
+<td><code>_to_df()</code></td>
+<td>Converts a list of row dicts to a sorted DataFrame.</td>
+</tr>
+</tbody>
+</table>
+<p>Data discovery helpers are also available: <code>get_available_countries()</code>, <code>get_available_indicators()</code>, <code>get_available_regions()</code>, <code>get_available_income_groups()</code>.</p>
+</section>
+</section>
+<section id="function-call-graph" class="level2">
+<h2 class="anchored" data-anchor-id="function-call-graph">Function call graph</h2>
+<p>The diagram below shows how the modules and functions connect at request time. Edges labelled <strong>× N</strong> indicate calls that happen once per indicator in the selection.</p>
+<pre class="mermaid"><code>graph TD
+    subgraph "main.py"
+        EP1["GET /get_data"]
+        EP2["GET /indicators"]
+        EP3["GET /regions"]
+        SER["_serialize()"]
+    end
+
+    subgraph "analysis.py"
+        PP["preprocess_data()"]
+        VC["_validate_and_classify()"]
+        RCW["_resolve_country_window()"]
+        BTR["_build_tables_row()"]
+        BBR["_build_bar_chart_row()"]
+        BGR["_build_graphs_row()"]
+        BSM["_build_sector_means()"]
+        TDF["_to_df()"]
+    end
+
+    subgraph "utils.py"
+        GCC["get_country_classification()"]
+        GBY["get_best_year_for_indicator()"]
+        GGY["get_global_best_year()"]
+        BPR["build_percentile_rank_table()"]
+        DPR["directional_percentile_rank()"]
+        PRI["percentile_rank_inc()"]
+        GMP["group_mean_percentile()"]
+        CWW["compute_world_worst_corrected()"]
+        BS["benchmarking_score()"]
+    end
+
+    subgraph "data_inputs.py"
+        LIS["load_indicator_selection()"]
+        LAE["load_aggregation_exclusions()"]
+        LD["load_data()"]
+        LRD["load_raw_data()"]
+        LCR["load_country_reference()"]
+        CAT["INDICATOR_CATALOGUE"]
+        RA["REGION_ABBREV"]
+    end
+
+    EP1 --&gt; PP
+    EP1 --&gt; SER
+    EP2 --&gt; CAT
+    EP3 --&gt; RA
+
+    PP --&gt; VC
+    VC --&gt; GCC
+    PP --&gt;|"× N"| GBY
+    PP --&gt;|"× N"| GGY
+    PP --&gt; BPR
+    BPR --&gt; DPR
+    DPR --&gt; PRI
+    PP --&gt;|"× N"| RCW
+    PP --&gt;|"× N"| BTR
+    PP --&gt;|"× N"| BBR
+    BBR --&gt; GMP
+    PP --&gt;|"× N"| BGR
+    BGR --&gt; DPR
+    BGR --&gt; CWW
+    BGR --&gt; BS
+    PP --&gt; TDF
+    PP --&gt; BSM
+    BSM --&gt; TDF
+
+    LD --&gt; LRD
+    LD --&gt; LCR</code></pre>
+<p><strong>Startup loading</strong> (happens once when the server starts): <code>main.py</code> calls <code>load_data()</code> → <code>load_raw_data()</code> + <code>load_country_reference()</code>, plus <code>load_indicator_selection()</code> and <code>load_aggregation_exclusions()</code> to read the YAML configs.</p>
+</section>
+<section id="worked-example" class="level2">
+<h2 class="anchored" data-anchor-id="worked-example">Worked example</h2>
+<p>Suppose we request data for <strong>Jordan (JOR)</strong> benchmarked against its <strong>income group</strong> (Upper middle income) on the indicator <code>water_stress_withdrawal_ratio</code> (higher = worse, so <code>direction = "lower_is_better"</code>).</p>
+<p><strong>Step 1 — Best year selection</strong> (<code>get_best_year_for_indicator</code>)</p>
+<p>Jordan’s most recent data year for this indicator is <strong>2021</strong>. We check how many countries globally have data in 2021: say 110. Since 110 &gt; 80, we use <strong>2021</strong> as Jordan’s selected year.</p>
+<p><strong>Step 2 — Country value</strong> (<code>get_country_value</code>)</p>
+<p>We look up Jordan’s value for <code>water_stress_withdrawal_ratio</code> in 2021:</p>
+<pre><code>country_value = 0.72   # 72 % withdrawal ratio</code></pre>
+<p><strong>Step 3 — Global best year</strong> (<code>get_global_best_year</code>)</p>
+<p>Across all countries and all years, 2020 has the highest number of observations for this indicator. The <code>bar_chart</code> output will therefore use <strong>2020</strong> as the reference year for group comparisons.</p>
+<p><strong>Step 4 — Percentile rank</strong> (<code>percentile_rank_inc</code> + <code>directional_percentile_rank</code>)</p>
+<p>At 2021, the full distribution of values across all countries is collected. Suppose there are 120 countries with data and 30 of them have a value ≤ 0.72:</p>
+<pre><code>raw_PR = (30 − 1) / (120 − 1) = 0.244</code></pre>
+<p>Because <code>direction = "lower_is_better"</code>, the rank is inverted:</p>
+<pre><code>directional_PR = 1 − 0.244 = 0.756   →  75.6th percentile</code></pre>
+<p>Jordan scores better than ~76 % of the world on this indicator.</p>
+<p><strong>Step 5 — Benchmark best &amp; worst</strong> (<code>compute_world_worst_corrected</code>)</p>
+<p>Within Upper middle income countries, suppose: - Best performer (lowest withdrawal ratio): <strong>0.05</strong> - Raw world worst (highest withdrawal ratio globally): <strong>1.10</strong></p>
+<p><code>compute_world_worst_corrected</code> caps the world worst so it is always worse than both the country value and the benchmark best:</p>
+<pre><code>world_worst_corrected = max(1.10, 0.72, 0.05) = 1.10   # already on correct side</code></pre>
+<p><strong>Step 6 — Benchmarking score</strong> (<code>benchmarking_score</code>)</p>
+<pre><code>score = (world_worst_corrected − country_value) / (world_worst_corrected − benchmark_best)
+      = (1.10 − 0.72) / (1.10 − 0.05)
+      = 0.38 / 1.05
+      ≈ 0.36</code></pre>
+<p>A score of <strong>0.36</strong> means Jordan is about 36 % of the way from the worst to the best performer in its income group — indicating room for improvement.</p>
+<p><strong>Step 7 — Assembly</strong> (<code>preprocess_data</code>)</p>
+<p>The above values feed into the four output DataFrames: - <code>tables</code> receives <code>country_value = 0.72</code> and the income-group mean raw value. - <code>bar_chart</code> receives <code>country_pr = 75.6</code> along with mean PRs for each income group and region at 2020. - <code>graphs</code> receives <code>benchmarking_score = 0.36</code> and <code>percentile_rank = 75.6</code>.</p>
+</section>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
