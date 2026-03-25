@@ -275,19 +275,29 @@ def compute_world_worst_corrected(
 # ---------------------------------------------------------------------------
 
 def group_mean_percentile(
-    all_percentile_ranks: pd.Series,
+    all_values: pd.Series,
     group_labels: pd.Series,
     target_group: str,
+    direction: str,
 ) -> float | None:
     """
-    Excel: AVERAGEIF(group_col, target_group, percentile_col)
+    Percentile rank of the group's mean value against the global distribution.
 
-    Returns the mean PR (0–1 scale) for countries in the target group,
-    or None if the group has no members with data.
+    Steps:
+      1. Average the raw values for countries in target_group.
+      2. Rank that average against all_values using directional_percentile_rank.
+
+    Returns a value in [0, 1] where 1 = best performance,
+    or None if the group has no members with data or the rank is NaN.
     """
     mask = group_labels == target_group
-    vals = all_percentile_ranks[mask].dropna()
-    return float(vals.mean()) if not vals.empty else None
+    group_vals = all_values[mask].dropna()
+    if group_vals.empty:
+        return None
+    group_mean = float(group_vals.mean())
+    all_valid = all_values.dropna()
+    pr = directional_percentile_rank(all_valid, group_mean, direction)
+    return None if np.isnan(pr) else pr
 
 
 # ---------------------------------------------------------------------------

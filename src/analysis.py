@@ -73,7 +73,6 @@ from src.utils import (
     get_best_year_for_indicator,
     get_country_classification,
     get_country_value,
-    get_global_best_year,
     group_mean_percentile,
 )
 
@@ -256,37 +255,44 @@ def _build_tables_row(
 
 def _build_bar_chart_row(
     data: pd.DataFrame,
-    pr_table_global: pd.DataFrame,
+    pr_table_country: pd.DataFrame,
     country_code: str,
     indicator: str,
-    global_year: int | None,
+    country_year: int | str | None,
+    direction: str,
     sector: str,
     full_name: str,
     region: str,
     region_abbrev: str,
 ) -> dict | None:
     """
-    Build one Bar Chart row: country PR and group-mean PRs at global best year.
+    Build one Bar Chart row: country PR and group-mean PRs.
 
-    Joins the global PR table slice with group labels from the raw data,
-    then computes mean PR per income group and for the country's region.
+    Mirrors Excel's Bar Chart_Global sheet, which pulls PRs from
+    Master2_Max_County_Year — a matrix built at the focal country's own best
+    year for each indicator (not the global best year).  All countries are
+    ranked at that same year, so country_pr and the group means are on a
+    consistent basis.
+
+    Group mean PRs are computed by averaging the raw values within each group
+    and then ranking that average against the full global distribution.
 
     Returns a dict suitable for DataFrame construction, or None if
-    global_year is None or no PR data exists for this indicator.
+    country_year is None/YEAR_SENTINEL or no PR data exists for this indicator.
     """
-    if global_year is None:
+    if country_year is None or country_year == YEAR_SENTINEL:
         return None
 
-    pr_global_slice = pr_table_global[
-        pr_table_global["indicator_short"] == indicator
+    pr_country_slice = pr_table_country[
+        pr_table_country["indicator_short"] == indicator
     ]
-    if pr_global_slice.empty:
+    if pr_country_slice.empty:
         return None
 
-    # Country's own PR at global best year.
+    # Country's own PR at its best year.
     # Normalise NaN rank to None for consistent downstream handling.
-    country_pr_row = pr_global_slice[
-        pr_global_slice["country_code"] == country_code
+    country_pr_row = pr_country_slice[
+        pr_country_slice["country_code"] == country_code
     ]
     if not country_pr_row.empty:
         _raw_pr = float(country_pr_row.iloc[0]["percentile_rank"])
@@ -297,24 +303,26 @@ def _build_bar_chart_row(
     # Attach group labels for averaging.
     # drop_duplicates(subset) ensures one row per country_code so the join
     # does not create Cartesian product rows when raw data has duplicates.
-    ind_global_data = data[
+    ind_year_data = data[
         (data["indicator_short"] == indicator)
-        & (data["year"] == global_year)
+        & (data["year"] == country_year)
     ]
-    pr_with_groups = pr_global_slice.set_index("country_code").join(
-        ind_global_data[["country_code", "income_group", "region"]]
+    pr_with_groups = pr_country_slice.set_index("country_code").join(
+        ind_year_data[["country_code", "income_group", "region"]]
         .drop_duplicates(subset=["country_code"])
         .set_index("country_code"),
         how="left",
     )
 
-    # Mean PR per income group (0–1 scale)
+    # Mean PR per income group (0–1 scale):
+    # average raw values within group → rank that average against full distribution.
     group_pr_cols = {}
     for abbrev, label in INCOME_GROUP_ABBREV.items():
         mean_pr = group_mean_percentile(
-            pr_with_groups["percentile_rank"],
+            pr_with_groups["value"],
             pr_with_groups["income_group"],
             label,
+            direction,
         )
         group_pr_cols[f"mean_pr_{abbrev}"] = (
             round(mean_pr, 6) if mean_pr is not None else None
@@ -322,9 +330,10 @@ def _build_bar_chart_row(
 
     # Selected country's region mean PR (0–1 scale)
     region_mean = group_mean_percentile(
-        pr_with_groups["percentile_rank"],
+        pr_with_groups["value"],
         pr_with_groups["region"],
         region,
+        direction,
     )
     group_pr_cols[f"mean_pr_{region_abbrev}"] = (
         round(region_mean, 6) if region_mean is not None else None
@@ -334,7 +343,7 @@ def _build_bar_chart_row(
         "sector": sector,
         "indicator_short": indicator,
         "indicator_full": full_name,
-        "global_best_year": global_year,
+        "global_best_year": country_year,
         "country_pr": round(country_pr, 6) if country_pr is not None else None,
         **group_pr_cols,
     }
@@ -512,14 +521,14 @@ def preprocess_data(
         ind: get_best_year_for_indicator(data, ind, country_code)
         for ind in indicators
     }
-    global_best_years = {
-        ind: get_global_best_year(data, ind)
-        for ind in indicators
-    }
-
-    # ── Step 3: Global-best-year PR table (for Bar Chart) ──────────────────
-    pr_table_global = build_percentile_rank_table(
-        data, global_best_years, INDICATOR_DIRECTION
+    # ── Step 3: Country-best-year PR table (for Bar Chart) ─────────────────
+    # Excel's Bar Chart_Global pulls PRs from Master2_Max_County_Year, which
+    # uses the focal country's own best year per indicator (not the global
+    # best year). All countries' values are fetched at the focal country's
+    # year, then ranked globally, so both country_pr and group means are
+    # computed on a consistent year basis.
+    pr_table_country = build_percentile_rank_table(
+        data, country_best_years, INDICATOR_DIRECTION
     )
 
     # ── Step 4: Build the three output tables ──────────────────────────────
@@ -533,7 +542,6 @@ def preprocess_data(
         sector    = INDICATOR_SECTOR.get(indicator, "")
 
         country_year = country_best_years[indicator]
-        global_year  = global_best_years[indicator]
 
         country_val, pool_df = _resolve_country_window(
             data, country_code, indicator, country_year
@@ -548,8 +556,8 @@ def preprocess_data(
             tables_rows.append(row)
 
         row = _build_bar_chart_row(
-            data, pr_table_global, country_code, indicator,
-            global_year, sector, full_name, region, region_abbrev,
+            data, pr_table_country, country_code, indicator,
+            country_year, direction, sector, full_name, region, region_abbrev,
         )
         if row is not None:
             bar_chart_rows.append(row)
