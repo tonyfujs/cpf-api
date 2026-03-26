@@ -87,6 +87,21 @@ Swagger UI is available at http://127.0.0.1:8000/docs once the server is running
 
 The API is deployed to **Posit Connect** using `rsconnect-python`. Deployment metadata lives in `rsconnect-python/cpf-api.json`. See `README.md` for the deployment command.
 
+## Claude Skills
+
+Reusable Claude Code skills live in `.claude/skills/`. Each skill has a `skill.md` (trigger conditions + guidance) and optional `references/` files for deeper coverage.
+
+### `quarto-expert`
+
+**Location:** `.claude/skills/quarto-expert/`
+
+**Triggers when:** the user mentions `.qmd`, Quarto, wants to create or convert a Quarto document, configure YAML front matter, set up code chunks (knitr/jupyter), write Revealjs slides, or work with Quarto extensions, Lua filters, cross-references, callout blocks, or project structure.
+
+**Reference files:**
+- `references/extensions-and-filters.md` — installing extensions, writing Lua filters, custom shortcodes, `_extension.yml` structure
+- `references/theming.md` — custom SCSS themes for HTML and Revealjs, built-in Bootswatch/Revealjs theme lists, key SCSS variables
+- `references/projects.md` — `_quarto.yml` project types (website, book), freeze/cache strategy, profile-based config, shared metadata inheritance, listing pages
+
 ## Notes and Known Issues
 
 See `QUESTIONS.md` for documented discrepancies between the Python output and the original Excel calculations. The main known issue concerns `best_year_global`: counting empty cells in coverage may produce slightly different year selections than the Excel equivalent.
