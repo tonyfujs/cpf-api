@@ -1,0 +1,556 @@
+---
+title: "How the `graphs` Output Is Computed"
+subtitle: "A step-by-step trace through `preprocess_data()` with a minimal dataset"
+author: "CPF API Documentation"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    theme: cosmo
+    code-fold: false
+    code-tools: true
+    embed-resources: true
+    fig-align: center
+    df-print: paged
+execute:
+  warning: false
+  message: false
+  echo: true
+---
+
+## Overview
+
+The `graphs` element of `preprocess_data()` replicates the Excel **"Data for Graphs (R)"** tab.
+For each indicator it produces two numbers:
+
+| Column | Meaning |
+|--------|---------|
+| `benchmarking_score` | How far the country is from worst→best on a 0–1 scale, within a peer group |
+| `percentile_rank` | Where the country sits in the **global** distribution (0–100 scale) |
+
+The pipeline flows through three conceptual stages:
+
+1. **Raw data → Best year selection** — pick which year to use for each indicator
+2. **Best year → Comparison pool → Percentile rank** — rank the country against the world
+3. **Comparison pool → Benchmarking score** — normalise country vs peer-group best and world worst
+
+This document traces every function call with a **5-country, 2-indicator** toy dataset small enough to verify by hand.
+
+```{python}
+#| label: setup
+#| echo: false
+import sys, os
+# Ensure src/ is importable when rendering from the docs/ folder
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname("__file__"), "..")))
+```
+
+## The Minimal Dataset
+
+We create 5 countries, 2 indicators, and 2 years. Every value is hand-chosen so
+we can verify each computation on paper.
+
+```{python}
+#| label: tbl-raw-data
+#| tbl-cap: "Toy raw dataset — 5 countries, 2 indicators"
+import pandas as pd
+import numpy as np
+
+# ── Raw observations (matches load_raw_data() schema) ──────────────────────
+raw_rows = [
+    # sector,           indicator_full,                   indicator_short,  cc,    country,   year, value, region,                   income_group
+    # -- cereal_yield: higher_is_better --
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "AAA", "Alpha",   2020, 3000,  "East Asia & Pacific",    "High income"),
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "BBB", "Beta",    2020, 5000,  "East Asia & Pacific",    "Upper middle income"),
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "CCC", "Gamma",   2020, 7000,  "Latin America & Caribbean","Upper middle income"),
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "DDD", "Delta",   2020, 9000,  "Latin America & Caribbean","High income"),
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "EEE", "Epsilon", 2020, 4000,  "East Asia & Pacific",    "Upper middle income"),
+    # older year — used to test best-year logic
+    ("Agriculture",     "Cereal yield (kg per hectare)",  "cereal_yield",  "AAA", "Alpha",   2015, 2800,  "East Asia & Pacific",    "High income"),
+
+    # -- water_stress_withdrawal_ratio: lower_is_better --
+    ("Water",           "Level of water stress",          "water_stress_withdrawal_ratio", "AAA", "Alpha",   2020, 80,  "East Asia & Pacific",    "High income"),
+    ("Water",           "Level of water stress",          "water_stress_withdrawal_ratio", "BBB", "Beta",    2020, 40,  "East Asia & Pacific",    "Upper middle income"),
+    ("Water",           "Level of water stress",          "water_stress_withdrawal_ratio", "CCC", "Gamma",   2020, 20,  "Latin America & Caribbean","Upper middle income"),
+    ("Water",           "Level of water stress",          "water_stress_withdrawal_ratio", "DDD", "Delta",   2020, 60,  "Latin America & Caribbean","High income"),
+    ("Water",           "Level of water stress",          "water_stress_withdrawal_ratio", "EEE", "Epsilon", 2020, 10,  "East Asia & Pacific",    "Upper middle income"),
+]
+
+data = pd.DataFrame(raw_rows, columns=[
+    "sector", "indicator", "indicator_short", "country_code",
+    "country", "year", "value", "region", "income_group",
+])
+
+# ── Reference table (matches load_country_reference() schema) ───────────────
+ref = pd.DataFrame([
+    {"country_code": "AAA", "country_name": "Alpha",   "region": "East Asia & Pacific",       "income_group": "High income"},
+    {"country_code": "BBB", "country_name": "Beta",    "region": "East Asia & Pacific",       "income_group": "Upper middle income"},
+    {"country_code": "CCC", "country_name": "Gamma",   "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+    {"country_code": "DDD", "country_name": "Delta",   "region": "Latin America & Caribbean", "income_group": "High income"},
+    {"country_code": "EEE", "country_name": "Epsilon", "region": "East Asia & Pacific",       "income_group": "Upper middle income"},
+])
+
+data
+```
+
+::: {.callout-note}
+## Focal country and benchmark
+Throughout this walkthrough we analyse **AAA (Alpha)**, benchmarked against its
+**income group** ("High income"). The only other High-income country is DDD (Delta).
+:::
+
+## STEP 1 — Best Year Selection
+
+**Function:** `get_best_year_for_indicator(data, indicator, country_code)`
+([src/utils.py:53](../src/utils.py#L53))
+
+**Logic:**
+
+1. Find the country's **most recent year** with data for the indicator.
+2. Count how many distinct countries globally have data in that year.
+3. If count **> 80** → use that year. Otherwise → return the sentinel `">2010"`.
+
+Since our toy dataset has only 5 countries (well below 80), the function would
+normally return `">2010"`. To keep this walkthrough focused on the graphs
+pipeline (not the sentinel-year averaging path), we **lower the threshold** so
+that year 2020 qualifies.
+
+```{python}
+#| label: tbl-best-year
+#| tbl-cap: "Best year per indicator for country AAA"
+from src.utils import get_best_year_for_indicator, MIN_COUNTRIES_FOR_LATEST
+import src.utils as utils
+
+# ── Temporarily lower threshold so our 5-country dataset qualifies ──────────
+original_threshold = utils.MIN_COUNTRIES_FOR_LATEST
+utils.MIN_COUNTRIES_FOR_LATEST = 3   # need > 3 countries; we have 5 → passes
+
+country_code = "AAA"
+indicators = ["cereal_yield", "water_stress_withdrawal_ratio"]
+
+best_years = {}
+for ind in indicators:
+    best_years[ind] = get_best_year_for_indicator(data, ind, country_code)
+
+# Restore original threshold
+utils.MIN_COUNTRIES_FOR_LATEST = original_threshold
+
+pd.DataFrame([
+    {"indicator": ind, "best_year": yr}
+    for ind, yr in best_years.items()
+])
+```
+
+::: {.callout-tip}
+## Why 2020?
+AAA has data in both 2015 and 2020 for `cereal_yield`. Its most recent year is
+**2020**, and 5 countries have data in 2020 (which is > 3, our lowered threshold).
+For `water_stress_withdrawal_ratio` AAA only has 2020 data, which also qualifies.
+:::
+
+## STEP 2 — Build the Comparison Pool
+
+**Function:** `_resolve_country_window(data, country_code, indicator, country_year)`
+([src/analysis.py:101](../src/analysis.py#L101))
+
+For each indicator, this function:
+
+1. Filters `data` to the indicator + selected year (2020).
+2. Groups by `country_code` and takes the **mean** value (handles duplicates).
+3. Extracts the focal country's value from that pool.
+
+```{python}
+#| label: tbl-pool-cereal
+#| tbl-cap: "Comparison pool for `cereal_yield` at year 2020"
+from src.analysis import _resolve_country_window
+
+country_val_cy, pool_cy = _resolve_country_window(data, "AAA", "cereal_yield", 2020)
+print(f"AAA's cereal_yield value: {country_val_cy}")
+pool_cy
+```
+
+```{python}
+#| label: tbl-pool-water
+#| tbl-cap: "Comparison pool for `water_stress_withdrawal_ratio` at year 2020"
+country_val_ws, pool_ws = _resolve_country_window(data, "AAA", "water_stress_withdrawal_ratio", 2020)
+print(f"AAA's water_stress value: {country_val_ws}")
+pool_ws
+```
+
+## STEP 3 — Percentile Rank (Global)
+
+**Functions:**
+
+- `percentile_rank_inc(values, target)` → Excel `PERCENTRANK.INC`
+  ([src/utils.py:156](../src/utils.py#L156))
+- `directional_percentile_rank(values, target, direction)` → flips for `lower_is_better`
+  ([src/utils.py:186](../src/utils.py#L186))
+
+### 3a. `cereal_yield` — higher is better
+
+The pool values are: `[3000, 4000, 5000, 7000, 9000]`. AAA's value is **3000**.
+
+$$
+\text{PERCENTRANK.INC} = \frac{\text{count of values} < \text{target}}{n - 1}
+= \frac{0}{4} = 0.0
+$$
+
+Since `cereal_yield` is **higher_is_better**, no flip is applied. The rank stays **0.0**.
+
+```{python}
+#| label: tbl-pr-cereal
+#| tbl-cap: "Percentile rank calculation for cereal_yield"
+from src.utils import percentile_rank_inc, directional_percentile_rank
+
+all_vals_cy = pool_cy["value"]
+raw_pr = percentile_rank_inc(all_vals_cy, country_val_cy)
+dir_pr = directional_percentile_rank(all_vals_cy, country_val_cy, "higher_is_better")
+
+pd.DataFrame([{
+    "indicator": "cereal_yield",
+    "direction": "higher_is_better",
+    "country_value": country_val_cy,
+    "pool_values": sorted(all_vals_cy.tolist()),
+    "raw_PERCENTRANK.INC": raw_pr,
+    "directional_PR": dir_pr,
+    "PR_×_100": round(dir_pr * 100, 1),
+}])
+```
+
+### 3b. `water_stress_withdrawal_ratio` — lower is better
+
+The pool values are: `[10, 20, 40, 60, 80]`. AAA's value is **80** (worst — highest stress).
+
+$$
+\text{PERCENTRANK.INC} = \frac{\text{count of values} < 80}{5 - 1}
+= \frac{4}{4} = 1.0
+$$
+
+Since `water_stress` is **lower_is_better**, the rank is **flipped**: $1.0 - 1.0 = 0.0$.
+
+AAA is the worst performer on water stress, so its directional rank is 0.
+
+```{python}
+#| label: tbl-pr-water
+#| tbl-cap: "Percentile rank calculation for water_stress_withdrawal_ratio"
+all_vals_ws = pool_ws["value"]
+raw_pr_ws = percentile_rank_inc(all_vals_ws, country_val_ws)
+dir_pr_ws = directional_percentile_rank(all_vals_ws, country_val_ws, "lower_is_better")
+
+pd.DataFrame([{
+    "indicator": "water_stress_withdrawal_ratio",
+    "direction": "lower_is_better",
+    "country_value": country_val_ws,
+    "pool_values": sorted(all_vals_ws.tolist()),
+    "raw_PERCENTRANK.INC": raw_pr_ws,
+    "flipped (1 - raw)": dir_pr_ws,
+    "PR_×_100": round(dir_pr_ws * 100, 1),
+}])
+```
+
+::: {.callout-important}
+## The percentile rank in `graphs` is on a 0–100 scale
+`_build_graphs_row` multiplies the 0–1 directional PR by 100 before storing it.
+So the final column value is `0.0`, not `0.00`.
+:::
+
+## STEP 4 — Benchmarking Score
+
+This is the more involved calculation. It answers: *"How far is the country from
+worst to best within its peer group?"*
+
+**Functions involved:**
+
+- `compute_world_worst_corrected(world_worst, benchmark_best, country_value, direction)`
+  ([src/utils.py:244](../src/utils.py#L244))
+- `benchmarking_score(country_value, benchmark_best, world_worst_corrected, direction)`
+  ([src/utils.py:215](../src/utils.py#L215))
+
+### 4a. Identify the key values
+
+For benchmarking, we need three reference points:
+
+| Value | What | How |
+|-------|------|-----|
+| **Benchmark best** | Best value in the focal country's income group | `max()` for higher_is_better, `min()` for lower_is_better |
+| **World worst (raw)** | Worst value globally | `min()` for higher_is_better, `max()` for lower_is_better |
+| **Country value** | The focal country's own value | From pool |
+
+```{python}
+#| label: tbl-bench-inputs-cereal
+#| tbl-cap: "Benchmarking inputs for cereal_yield (higher_is_better)"
+
+# AAA is "High income". The other High-income country is DDD.
+bench_col = "income_group"
+bench_label = "High income"
+direction_cy = "higher_is_better"
+
+# Group values: High income countries in the pool
+group_vals_cy = pool_cy.loc[pool_cy[bench_col] == bench_label, "value"].dropna()
+
+# Benchmark best: max for higher_is_better
+bench_best_cy = float(group_vals_cy.max())
+
+# World worst: min for higher_is_better (lowest yield globally)
+world_worst_raw_cy = float(all_vals_cy.min())
+
+pd.DataFrame([{
+    "metric": "Country value (AAA)",     "value": country_val_cy},
+    {"metric": "Benchmark best (High income)", "value": bench_best_cy},
+    {"metric": "World worst (raw, global)",    "value": world_worst_raw_cy},
+    {"metric": "High income countries",        "value": sorted(group_vals_cy.tolist())},
+    {"metric": "All countries",                "value": sorted(all_vals_cy.tolist())},
+])
+```
+
+### 4b. Correct the world worst
+
+**Why?** The raw world worst must sit on the "bad" side of both the country value
+and the benchmark best. If it doesn't (due to data sparsity), the score formula
+would produce values outside [0, 1].
+
+**Formula** ([src/utils.py:244](../src/utils.py#L244)):
+
+- `higher_is_better`: $\text{corrected} = \min(\text{world\_worst},\ \min(\text{bench\_best},\ \text{country\_value}))$
+- `lower_is_better`: $\text{corrected} = \max(\text{world\_worst},\ \max(\text{bench\_best},\ \text{country\_value}))$
+
+```{python}
+#| label: tbl-worst-corrected-cereal
+#| tbl-cap: "World worst correction for cereal_yield"
+from src.utils import compute_world_worst_corrected
+
+ww_corrected_cy = compute_world_worst_corrected(
+    world_worst_raw_cy, bench_best_cy, country_val_cy, direction_cy
+)
+
+print(f"higher_is_better → min({world_worst_raw_cy}, min({bench_best_cy}, {country_val_cy}))")
+print(f"                  = min({world_worst_raw_cy}, {min(bench_best_cy, country_val_cy)})")
+print(f"                  = {ww_corrected_cy}")
+```
+
+::: {.callout-note}
+Here the raw world worst (3000) equals AAA's value and is already ≤ both the
+benchmark best (9000) and the country value (3000), so no correction is needed.
+The corrected value remains **3000**.
+:::
+
+### 4c. Compute the benchmarking score
+
+$$
+\text{score} = \frac{\text{world\_worst\_corrected} - \text{country\_value}}
+                    {\text{world\_worst\_corrected} - \text{benchmark\_best}}
+$$
+
+```{python}
+#| label: tbl-bscore-cereal
+#| tbl-cap: "Benchmarking score for cereal_yield"
+from src.utils import benchmarking_score
+
+b_score_cy = benchmarking_score(
+    country_val_cy, bench_best_cy, ww_corrected_cy, direction_cy
+)
+
+print(f"score = ({ww_corrected_cy} - {country_val_cy}) / ({ww_corrected_cy} - {bench_best_cy})")
+print(f"      = {ww_corrected_cy - country_val_cy} / {ww_corrected_cy - bench_best_cy}")
+print(f"      = {b_score_cy}")
+```
+
+::: {.callout-tip}
+## Interpreting the score
+A score of **0.0** means AAA is at the world worst level — it has the lowest
+cereal yield (3000) among all countries, and its peer-group best (DDD = 9000) is
+far ahead.
+:::
+
+### 4d. Repeat for `water_stress_withdrawal_ratio` (lower is better)
+
+```{python}
+#| label: tbl-bench-water
+#| tbl-cap: "Full benchmarking trace for water_stress_withdrawal_ratio"
+direction_ws = "lower_is_better"
+
+# Group values: High income = [AAA=80, DDD=60]
+group_vals_ws = pool_ws.loc[pool_ws[bench_col] == bench_label, "value"].dropna()
+
+# Benchmark best: min for lower_is_better (lowest stress in group)
+bench_best_ws = float(group_vals_ws.min())  # DDD = 60
+
+# World worst: max for lower_is_better (highest stress globally)
+world_worst_raw_ws = float(all_vals_ws.max())  # AAA = 80
+
+# Correct world worst
+ww_corrected_ws = compute_world_worst_corrected(
+    world_worst_raw_ws, bench_best_ws, country_val_ws, direction_ws
+)
+
+# Benchmarking score
+b_score_ws = benchmarking_score(
+    country_val_ws, bench_best_ws, ww_corrected_ws, direction_ws
+)
+
+pd.DataFrame([{
+    "step": "1. Country value (AAA)",               "value": country_val_ws},
+    {"step": "2. Benchmark best (High income, min)", "value": bench_best_ws},
+    {"step": "3. World worst (raw, max globally)",   "value": world_worst_raw_ws},
+    {"step": "4. World worst corrected",             "value": ww_corrected_ws},
+    {"step": "5. Benchmarking score",                "value": b_score_ws},
+])
+```
+
+```{python}
+#| label: bench-water-trace
+#| echo: true
+# Trace the correction:
+# lower_is_better → max(world_worst, max(bench_best, country_value))
+print(f"Correction: max({world_worst_raw_ws}, max({bench_best_ws}, {country_val_ws}))")
+print(f"          = max({world_worst_raw_ws}, {max(bench_best_ws, country_val_ws)})")
+print(f"          = {ww_corrected_ws}")
+print()
+# Score:
+print(f"Score = ({ww_corrected_ws} - {country_val_ws}) / ({ww_corrected_ws} - {bench_best_ws})")
+print(f"      = {ww_corrected_ws - country_val_ws} / {ww_corrected_ws - bench_best_ws}")
+print(f"      = {b_score_ws}")
+```
+
+::: {.callout-note}
+AAA has a water stress of 80, which is the **world worst**. The corrected worst
+stays at 80. The score is (80 − 80) / (80 − 60) = **0.0** — AAA is at the
+worst end of its peer group for this indicator too.
+:::
+
+## STEP 5 — Assembly: `_build_graphs_row`
+
+**Function:** `_build_graphs_row(pool_df, country_val, bench_col, bench_label, direction, sector, indicator, full_name)`
+([src/analysis.py:352](../src/analysis.py#L352))
+
+This function orchestrates Steps 3–4 for a single indicator and returns one row dict.
+Let's trace what it does for each indicator:
+
+```{python}
+#| label: tbl-graphs-rows
+#| tbl-cap: "Rows produced by _build_graphs_row for each indicator"
+from src.analysis import _build_graphs_row
+
+row_cy = _build_graphs_row(
+    pool_df=pool_cy,
+    country_val=country_val_cy,
+    bench_col="income_group",
+    bench_label="High income",
+    direction="higher_is_better",
+    sector="Agriculture",
+    indicator="cereal_yield",
+    full_name="Cereal yield (kg per hectare)",
+)
+
+row_ws = _build_graphs_row(
+    pool_df=pool_ws,
+    country_val=country_val_ws,
+    bench_col="income_group",
+    bench_label="High income",
+    direction="lower_is_better",
+    sector="Water",
+    indicator="water_stress_withdrawal_ratio",
+    full_name="Level of water stress",
+)
+
+pd.DataFrame([row_cy, row_ws])
+```
+
+## STEP 6 — The Final `graphs` DataFrame
+
+In `preprocess_data()`, the rows from `_build_graphs_row` are collected across
+all indicators and assembled into a sorted DataFrame with a `sub_category` column
+appended from `INDICATOR_SUBCATEGORY`.
+
+```{python}
+#| label: tbl-final-graphs
+#| tbl-cap: "Final `graphs` DataFrame — the end product"
+from src.data_inputs import INDICATOR_SUBCATEGORY
+
+graphs_rows = [row_cy, row_ws]
+df_graphs = (
+    pd.DataFrame(graphs_rows)
+    .sort_values(["sector", "indicator_full"])
+    .reset_index(drop=True)
+)
+df_graphs["sub_category"] = df_graphs["indicator_short"].map(INDICATOR_SUBCATEGORY)
+df_graphs
+```
+
+## Summary: Complete Function Call Graph
+
+```{mermaid}
+%%| fig-cap: "Function call graph for the `graphs` pipeline"
+flowchart TD
+    A["<b>preprocess_data()</b><br/>analysis.py:483"] --> B["<b>_validate_and_classify()</b><br/>Resolve benchmark col/label"]
+    A --> C["<b>get_best_year_for_indicator()</b><br/>utils.py:53<br/>→ best year per indicator"]
+    A --> D["Loop over indicators"]
+
+    D --> E["<b>_resolve_country_window()</b><br/>analysis.py:101<br/>→ country_val, pool_df"]
+    D --> F["<b>_build_graphs_row()</b><br/>analysis.py:352"]
+
+    F --> G["<b>directional_percentile_rank()</b><br/>utils.py:186<br/>→ PR vs world (0–1)"]
+    G --> G1["<b>percentile_rank_inc()</b><br/>utils.py:156<br/>→ raw PERCENTRANK.INC"]
+
+    F --> H["Find benchmark best<br/>(max or min in peer group)"]
+    F --> I["Find world worst raw<br/>(min or max globally)"]
+    F --> J["<b>compute_world_worst_corrected()</b><br/>utils.py:244<br/>→ clamped worst"]
+    F --> K["<b>benchmarking_score()</b><br/>utils.py:215<br/>→ 0–1 normalised score"]
+
+    J --> K
+
+    style A fill:#2d6a4f,color:#fff
+    style F fill:#40916c,color:#fff
+    style G fill:#52b788,color:#000
+    style K fill:#52b788,color:#000
+```
+
+## Appendix: Quick-Reference Value Table
+
+For hand-verification, here are all the key intermediate values in one place:
+
+```{python}
+#| label: tbl-summary
+#| tbl-cap: "All intermediate values for AAA, benchmarked by income_group"
+summary = pd.DataFrame([
+    {
+        "indicator": "cereal_yield",
+        "direction": "higher_is_better",
+        "best_year": 2020,
+        "country_value": 3000,
+        "pool_values": "[3000, 4000, 5000, 7000, 9000]",
+        "bench_group_values": "[3000, 9000]",
+        "bench_best": 9000,
+        "world_worst_raw": 3000,
+        "world_worst_corrected": 3000,
+        "benchmarking_score": 0.0,
+        "raw_PR": 0.0,
+        "directional_PR": 0.0,
+        "PR_×100": 0.0,
+    },
+    {
+        "indicator": "water_stress",
+        "direction": "lower_is_better",
+        "best_year": 2020,
+        "country_value": 80,
+        "pool_values": "[10, 20, 40, 60, 80]",
+        "bench_group_values": "[60, 80]",
+        "bench_best": 60,
+        "world_worst_raw": 80,
+        "world_worst_corrected": 80,
+        "benchmarking_score": 0.0,
+        "raw_PR": 1.0,
+        "directional_PR": 0.0,
+        "PR_×100": 0.0,
+    },
+])
+summary.T
+```
+
+::: {.callout-tip}
+## Try changing AAA's values
+To see non-zero scores, edit AAA's `cereal_yield` to e.g. **6000** (mid-range)
+or its `water_stress` to **30** (good). Re-render and watch the scores change.
+:::
