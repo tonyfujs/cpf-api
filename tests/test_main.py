@@ -68,13 +68,22 @@ def main_module():
     """
     Import main.py with patched loaders so it never touches the Excel file.
 
-    Patches load_data, load_indicator_selection, and load_aggregation_exclusions
-    at the data_inputs level before (re)importing main.
+    Patches load_data, load_indicator_selection, load_aggregation_exclusions,
+    and load_indicator_catalogue at the data_inputs level before (re)importing main.
     """
     data = _make_analysis_data()
     ref = _make_analysis_ref()
 
-    with patch("src.data_inputs.load_raw_data", return_value=data), \
+    mock_catalogue = [
+        {"short_name": "cereal_yield", "full_name": "Cereal yield (kg per hectare)",
+         "sector": "Agriculture", "direction": "higher_is_better", "sub_category": "Production"},
+        {"short_name": "water_stress_withdrawal_ratio",
+         "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "sector": "Water", "direction": "lower_is_better", "sub_category": "Water resources"},
+    ]
+
+    with patch("src.data_inputs.load_indicator_catalogue", return_value=mock_catalogue), \
+         patch("src.data_inputs.load_raw_data", return_value=data), \
          patch("src.data_inputs.load_country_reference", return_value=ref), \
          patch("src.data_inputs.yaml.safe_load", return_value={
              "Agriculture": ["cereal_yield"],
@@ -91,6 +100,20 @@ def main_module():
         mod._ref = ref
         mod._indicators = ["cereal_yield", "water_stress_withdrawal_ratio"]
         mod._aggregation_exclusions = set()
+        mod._indicator_metadata = {
+            "cereal_yield": {
+                "direction": "higher_is_better",
+                "sector": "Agriculture",
+                "full_name": "Cereal yield (kg per hectare)",
+                "sub_category": "Production",
+            },
+            "water_stress_withdrawal_ratio": {
+                "direction": "lower_is_better",
+                "sector": "Water",
+                "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+                "sub_category": "Water resources",
+            },
+        }
         yield mod
 
 
@@ -208,6 +231,33 @@ class TestIndicatorsEndpoint:
         data = resp.json()
         names = {r["short_name"] for r in data}
         assert names == {"cereal_yield", "water_stress_withdrawal_ratio"}
+
+
+class TestV2GetDataEndpoint:
+
+    def test_returns_200(self, client):
+        resp = client.get("/v2/get_data", params={"country": "PER"})
+        assert resp.status_code == 200
+
+    def test_response_has_four_keys(self, client):
+        resp = client.get("/v2/get_data", params={"country": "PER"})
+        assert set(resp.json().keys()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
+
+    def test_unknown_country_returns_404(self, client):
+        resp = client.get("/v2/get_data", params={"country": "ZZZ"})
+        assert resp.status_code == 404
+
+    def test_missing_country_param_returns_422(self, client):
+        resp = client.get("/v2/get_data")
+        assert resp.status_code == 422
+
+    def test_values_no_nan_in_json(self, client):
+        resp = client.get("/v2/get_data", params={"country": "PER"})
+        assert "NaN" not in resp.text and "Infinity" not in resp.text
+
+    def test_distance_has_both_benchmark_types(self, client):
+        distance = client.get("/v2/get_data", params={"country": "PER"}).json()["distance"]
+        assert {r["benchmark_type"] for r in distance} == {"income_group", "region"}
 
 
 class TestRegionsEndpoint:
