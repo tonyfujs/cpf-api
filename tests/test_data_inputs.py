@@ -21,7 +21,9 @@ from src.data_inputs import (
     VALID_BENCHMARK_TYPES,
     VALID_INCOME_GROUPS,
     VALID_REGIONS,
+    build_indicator_metadata,
     load_aggregation_exclusions,
+    load_indicator_catalogue,
     load_indicator_selection,
 )
 
@@ -204,3 +206,53 @@ class TestLoadAggregationExclusions:
         )
         result = load_aggregation_exclusions(p)
         assert result == {"total_ghg_emissions", "food_price_inflation"}
+
+
+# ===================================================================
+# CSV catalogue loader
+# ===================================================================
+
+class TestLoadIndicatorCatalogue:
+
+    def test_loads_csv_and_returns_list_of_dicts(self, tmp_path):
+        csv = tmp_path / "catalogue.csv"
+        csv.write_text(
+            "short_name,full_name,sector,direction,sub_category\n"
+            "ind_a,Full A,Env,higher_is_better,\n"
+            "ind_b,Full B,Water,lower_is_better,Blue\n"
+        )
+        result = load_indicator_catalogue(csv)
+        assert len(result) == 2
+        assert result[0]["short_name"] == "ind_a"
+        assert result[0]["direction"] == "higher_is_better"
+        assert result[0]["sub_category"] is None  # empty → None
+        assert result[1]["sub_category"] == "Blue"
+
+    def test_preserves_all_fields(self, tmp_path):
+        csv = tmp_path / "catalogue.csv"
+        csv.write_text(
+            "short_name,full_name,sector,direction,sub_category\n"
+            "cereal_yield,Cereal yield (kg per hectare),Agriculture,higher_is_better,Production\n"
+        )
+        result = load_indicator_catalogue(csv)
+        row = result[0]
+        assert set(row.keys()) == {"short_name", "full_name", "sector", "direction", "sub_category"}
+
+
+# ===================================================================
+# build_indicator_metadata
+# ===================================================================
+
+class TestBuildIndicatorMetadata:
+
+    def test_returns_dict_keyed_by_short_name(self):
+        result = build_indicator_metadata()
+        assert isinstance(result, dict)
+        assert "cereal_yield" in result
+        assert set(result["cereal_yield"].keys()) == {"direction", "sector", "full_name", "sub_category"}
+
+    def test_consistent_with_catalogue(self):
+        meta = build_indicator_metadata()
+        assert len(meta) == len(INDICATOR_CATALOGUE)
+        for ind in INDICATOR_CATALOGUE:
+            assert meta[ind["short_name"]]["direction"] == ind["direction"]
