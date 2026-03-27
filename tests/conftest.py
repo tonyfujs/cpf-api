@@ -103,6 +103,28 @@ def analysis_data():
 
 
 @pytest.fixture
+def indicator_metadata():
+    """
+    Indicator metadata dict for the two test indicators.
+    Matches the structure returned by build_indicator_metadata().
+    """
+    return {
+        "cereal_yield": {
+            "direction": "higher_is_better",
+            "sector": "Agriculture",
+            "full_name": "Cereal yield (kg per hectare)",
+            "sub_category": "Production",
+        },
+        "water_stress_withdrawal_ratio": {
+            "direction": "lower_is_better",
+            "sector": "Water",
+            "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+            "sub_category": "Water resources",
+        },
+    }
+
+
+@pytest.fixture
 def analysis_ref():
     """Reference table with real region/income_group names for 4 countries."""
     return pd.DataFrame([
