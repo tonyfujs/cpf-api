@@ -191,6 +191,9 @@ def _validate_and_classify(
             f"benchmark must be one of {VALID_BENCHMARK_TYPES}, got '{benchmark}'"
         )
 
+    if ref[ref["country_code"] == country_code].empty:
+        raise ValueError(f"Country '{country_code}' not found in reference table.")
+
     classification = get_country_classification(ref, country_code)
     region = classification["region"]
     income_group = classification["income_group"]
@@ -211,8 +214,6 @@ def _validate_and_classify(
         bench_col = "income_group"
         bench_label = income_group
 
-    if ref[ref["country_code"] == country_code].empty:
-        raise ValueError(f"Country '{country_code}' not found in reference table.")
     if bench_label is None:
         raise ValueError(
             f"Country '{country_code}' has no {bench_col} classification in the reference table."
