@@ -10,7 +10,7 @@ Single entry point
 
 Returns a dict of four DataFrames:
     "values"                     — country value + group means at country best year
-    "percentile_rank"            — global PR + group-mean PRs at global best year
+    "percentile_rank"            — global PR + group-mean PRs at country best year
     "percentile_rank_sector_mean"— sub-category-weighted sector means of PR columns (0-100)
     "distance"                   — benchmarking scores (income_group + region)
 """
@@ -22,15 +22,15 @@ import pandas as pd
 
 from src.data_inputs import (
     INCOME_GROUP_FULL_TO_ABBREV,
+    INDICATOR_DIRECTION,
     REGION_FULL_TO_ABBREV,
 )
 from src.utils import (
+    build_percentile_rank_table,
     get_best_year_for_indicator,
     get_country_classification,
-    get_global_best_year,
 )
 from src.utils2 import (
-    build_global_percentile_rank_table,
     classify_relative_performance,
     compute_all_group_mean_percentiles,
     compute_benchmark_score,
@@ -179,18 +179,21 @@ def preprocess_data_v2(
         })
 
     # ── Step 3: Build "percentile_rank" ────────────────────────────────────
-    global_best_years = {
-        ind: get_global_best_year(data, ind) for ind in indicators
+    # Use the focal country's best year per indicator (not the global best
+    # year).  Each country is ranked at the focal country's year so both
+    # country_pr and group means share a consistent year basis.
+    country_best_years = {
+        ind: cache[ind][2] for ind in indicators
     }
-    pr_table = build_global_percentile_rank_table(
-        data, global_best_years, indicator_metadata,
+    pr_table = build_percentile_rank_table(
+        data, country_best_years, INDICATOR_DIRECTION,
     )
 
     pr_rows: list[dict] = []
     for ind in indicators:
         meta = indicator_metadata[ind]
-        gby = global_best_years.get(ind)
-        if gby is None:
+        cby = country_best_years.get(ind)
+        if cby is None:
             continue
 
         # Extract country's PR from PR table
@@ -204,7 +207,7 @@ def preprocess_data_v2(
 
         # Join PR table slice with group labels from raw data
         ind_year_data = data[
-            (data["indicator_short"] == ind) & (data["year"] == gby)
+            (data["indicator_short"] == ind) & (data["year"] == cby)
         ]
         pr_with_groups = ind_slice.set_index("country_code").join(
             ind_year_data[["country_code", "income_group", "region"]]
@@ -233,7 +236,7 @@ def preprocess_data_v2(
             "indicator_full": meta["full_name"],
             "direction": meta["direction"],
             "sub_category": meta.get("sub_category"),
-            "global_best_year": gby,
+            "country_best_year": cby,
             "country_pr": round(country_pr, 6) if country_pr is not None else None,
             **group_prs_rounded,
         })

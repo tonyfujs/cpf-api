@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import src.utils
 from src.analysis2 import preprocess_data_v2
 
 
@@ -15,7 +16,12 @@ _INDICATORS = ["cereal_yield", "water_stress_withdrawal_ratio"]
 
 
 def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
-    """Convenience wrapper that calls preprocess_data_v2 with defaults."""
+    """Convenience wrapper that calls preprocess_data_v2 with defaults.
+
+    Patches MIN_COUNTRIES_FOR_LATEST to 2 so the small 4-country fixture
+    exceeds the threshold and get_best_year_for_indicator returns an actual
+    year instead of the ">2010" sentinel.
+    """
     kwargs = dict(
         data=analysis_data,
         ref=analysis_ref,
@@ -25,7 +31,12 @@ def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
         aggregation_exclusions=set(),
     )
     kwargs.update(overrides)
-    return preprocess_data_v2(**kwargs)
+    original = src.utils.MIN_COUNTRIES_FOR_LATEST
+    try:
+        src.utils.MIN_COUNTRIES_FOR_LATEST = 2
+        return preprocess_data_v2(**kwargs)
+    finally:
+        src.utils.MIN_COUNTRIES_FOR_LATEST = original
 
 
 # ---------------------------------------------------------------------------
@@ -83,11 +94,11 @@ class TestPercentileRankOutput:
     def _pr(self, analysis_data, analysis_ref, indicator_metadata, **kw):
         return _run(analysis_data, analysis_ref, indicator_metadata, **kw)["percentile_rank"]
 
-    def test_has_global_best_year(self, analysis_data, analysis_ref, indicator_metadata):
+    def test_has_country_best_year(self, analysis_data, analysis_ref, indicator_metadata):
         df = self._pr(analysis_data, analysis_ref, indicator_metadata)
-        assert "global_best_year" in df.columns
-        # global_best_year should be an integer (year with most coverage)
-        for val in df["global_best_year"]:
+        assert "country_best_year" in df.columns
+        # country_best_year should be an integer (focal country's best year)
+        for val in df["country_best_year"]:
             assert isinstance(val, (int, np.integer))
 
     def test_has_direction_and_sub_category(self, analysis_data, analysis_ref, indicator_metadata):
