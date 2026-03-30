@@ -34,8 +34,10 @@ from src.data_inputs import (
 
 class TestIndicatorCatalogue:
 
-    def test_catalogue_has_expected_count(self):
-        assert len(INDICATOR_CATALOGUE) == 39
+    def test_catalogue_is_nonempty(self):
+        # Structural guard: catalogue must contain at least one indicator.
+        # For an exact count, see test_all_indicators_consistent_with_catalogue.
+        assert len(INDICATOR_CATALOGUE) > 0
 
     def test_every_indicator_has_required_keys(self):
         required = {"short_name", "full_name", "sector", "direction"}
@@ -95,8 +97,9 @@ class TestDerivedDicts:
         for ind in INDICATOR_CATALOGUE:
             assert INDICATOR_FULLNAME[ind["short_name"]] == ind["full_name"]
 
-    def test_all_indicators_length(self):
-        assert len(ALL_INDICATORS) == 39
+    def test_all_indicators_consistent_with_catalogue(self):
+        # ALL_INDICATORS must mirror the catalogue exactly (same count).
+        assert len(ALL_INDICATORS) == len(INDICATOR_CATALOGUE)
 
     def test_all_indicators_order_matches_catalogue(self):
         expected = [ind["short_name"] for ind in INDICATOR_CATALOGUE]

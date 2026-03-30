@@ -49,6 +49,8 @@ Additional helpers
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -75,6 +77,11 @@ from src.utils import (
     get_country_value,
     group_mean_percentile,
 )
+
+
+# Sentinel used to group indicators with no sub_category into one implicit group
+# so the sub-category weighted mean treats them as a single equal-weight bucket.
+_UNGROUPED = "__ungrouped__"
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +194,15 @@ def _validate_and_classify(
     classification = get_country_classification(ref, country_code)
     region = classification["region"]
     income_group = classification["income_group"]
-    region_abbrev = REGION_FULL_TO_ABBREV.get(region, "REGION")
+    region_abbrev = REGION_FULL_TO_ABBREV.get(region)
+    if region_abbrev is None:
+        warnings.warn(
+            f"Region '{region}' for country '{country_code}' is not in "
+            "REGION_FULL_TO_ABBREV; region group mean columns will be absent.",
+            UserWarning,
+            stacklevel=3,
+        )
+        region_abbrev = "REGION"
 
     if benchmark == "region":
         bench_col = "region"
@@ -454,12 +469,12 @@ def _build_sector_means(
         if grp_included.empty:
             continue
 
-        # Map each indicator to its sub-category; None → "__ungrouped__" so all
+        # Map each indicator to its sub-category; None → _UNGROUPED so all
         # None indicators share one implicit group (backward-compatible behaviour).
         grp_included["sub_category"] = (
             grp_included["indicator_short"]
             .map(INDICATOR_SUBCATEGORY)
-            .fillna("__ungrouped__")
+            .fillna(_UNGROUPED)
         )
 
         row = {"sector": sect}
@@ -537,7 +552,15 @@ def preprocess_data(
     graphs_rows    = []
 
     for indicator in indicators:
-        direction = INDICATOR_DIRECTION.get(indicator, "higher_is_better")
+        direction = INDICATOR_DIRECTION.get(indicator)
+        if direction is None:
+            warnings.warn(
+                f"No direction found for indicator '{indicator}'; "
+                "defaulting to 'higher_is_better'.",
+                UserWarning,
+                stacklevel=2,
+            )
+            direction = "higher_is_better"
         full_name = INDICATOR_FULLNAME.get(indicator, indicator)
         sector    = INDICATOR_SECTOR.get(indicator, "")
 

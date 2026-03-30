@@ -57,7 +57,7 @@ def sample_ref():
 # constants so REGION_FULL_TO_ABBREV, INCOME_GROUP_ABBREV etc. resolve correctly)
 # ---------------------------------------------------------------------------
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def analysis_data():
     """
     Tidy DataFrame with real catalogue region/income_group names.
@@ -102,6 +102,21 @@ def analysis_data():
     ])
 
 
+@pytest.fixture(scope="module")
+def analysis_ref():
+    """Reference table with real region/income_group names for 4 countries."""
+    return pd.DataFrame([
+        {"country_code": "PER", "country_name": "Peru",
+         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+        {"country_code": "KEN", "country_name": "Kenya",
+         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+        {"country_code": "COL", "country_name": "Colombia",
+         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+        {"country_code": "TZA", "country_name": "Tanzania",
+         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+    ])
+
+
 @pytest.fixture
 def indicator_metadata():
     """
@@ -122,18 +137,3 @@ def indicator_metadata():
             "sub_category": "Water resources",
         },
     }
-
-
-@pytest.fixture
-def analysis_ref():
-    """Reference table with real region/income_group names for 4 countries."""
-    return pd.DataFrame([
-        {"country_code": "PER", "country_name": "Peru",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
-        {"country_code": "KEN", "country_name": "Kenya",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
-        {"country_code": "COL", "country_name": "Colombia",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
-        {"country_code": "TZA", "country_name": "Tanzania",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
-    ])
