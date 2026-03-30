@@ -5,74 +5,28 @@ Module-level data loading is patched to avoid Excel dependency.
 """
 
 import importlib
+import io
 import sys
 import numpy as np
 import pandas as pd
 import pytest
-from unittest.mock import patch, MagicMock
 
-
-# ---------------------------------------------------------------------------
-# Helpers to import main.py with patched loaders
-# ---------------------------------------------------------------------------
-
-def _make_analysis_data():
-    """Build analysis data inline (same as analysis_data fixture)."""
-    rows = [
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "PER", "Peru", 2015, 3800.0, "Latin America & Caribbean", "Upper middle income"),
-        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "KEN", "Kenya", 2015, 1400.0, "Sub-Saharan Africa", "Low income"),
-        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-         "water_stress_withdrawal_ratio",
-         "PER", "Peru", 2019, 1.5, "Latin America & Caribbean", "Upper middle income"),
-        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-         "water_stress_withdrawal_ratio",
-         "KEN", "Kenya", 2019, 8.0, "Sub-Saharan Africa", "Low income"),
-        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-         "water_stress_withdrawal_ratio",
-         "COL", "Colombia", 2019, 1.0, "Latin America & Caribbean", "Upper middle income"),
-        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-         "water_stress_withdrawal_ratio",
-         "TZA", "Tanzania", 2019, 6.0, "Sub-Saharan Africa", "Low income"),
-    ]
-    return pd.DataFrame(rows, columns=[
-        "sector", "indicator", "indicator_short", "country_code",
-        "country", "year", "value", "region", "income_group",
-    ])
-
-
-def _make_analysis_ref():
-    return pd.DataFrame([
-        {"country_code": "PER", "country_name": "Peru",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
-        {"country_code": "KEN", "country_name": "Kenya",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
-        {"country_code": "COL", "country_name": "Colombia",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
-        {"country_code": "TZA", "country_name": "Tanzania",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
-    ])
+import src.data_inputs
+import src.utils
 
 
 @pytest.fixture(scope="module")
-def main_module():
+def main_module(analysis_data, analysis_ref):
     """
     Import main.py with patched loaders so it never touches the Excel file.
 
     Patches load_data, load_indicator_selection, load_aggregation_exclusions,
     and load_indicator_catalogue at the data_inputs level before (re)importing main.
+
+    Uses the shared analysis_data and analysis_ref fixtures from conftest.py.
     """
-    data = _make_analysis_data()
-    ref = _make_analysis_ref()
+    data = analysis_data
+    ref = analysis_ref
 
     mock_catalogue = [
         {"short_name": "cereal_yield", "full_name": "Cereal yield (kg per hectare)",
@@ -82,15 +36,18 @@ def main_module():
          "sector": "Water", "direction": "lower_is_better", "sub_category": "Water resources"},
     ]
 
-    with patch("src.data_inputs.load_indicator_catalogue", return_value=mock_catalogue), \
-         patch("src.data_inputs.load_raw_data", return_value=data), \
-         patch("src.data_inputs.load_country_reference", return_value=ref), \
-         patch("src.data_inputs.yaml.safe_load", return_value={
-             "Agriculture": ["cereal_yield"],
-             "Water": ["water_stress_withdrawal_ratio"],
-         }), \
-         patch("builtins.open", MagicMock()), \
-         patch("src.utils.MIN_COUNTRIES_FOR_LATEST", 2):
+    indicator_selection = {
+        "Agriculture": ["cereal_yield"],
+        "Water": ["water_stress_withdrawal_ratio"],
+    }
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(src.data_inputs, "load_indicator_catalogue", lambda *a, **kw: mock_catalogue)
+        mp.setattr(src.data_inputs, "load_raw_data", lambda *a, **kw: data)
+        mp.setattr(src.data_inputs, "load_country_reference", lambda *a, **kw: ref)
+        mp.setattr(src.data_inputs.yaml, "safe_load", lambda *a, **kw: indicator_selection)
+        mp.setattr("builtins.open", lambda *a, **kw: io.StringIO())
+        mp.setattr(src.utils, "MIN_COUNTRIES_FOR_LATEST", 2)
 
         # Force reimport of main so module-level code runs with patches
         if "main" in sys.modules:
@@ -128,49 +85,51 @@ def client(main_module):
 # _serialize helper
 # ===================================================================
 
+@pytest.fixture(scope="module")
+def _serialize(main_module):
+    """Return the _serialize helper extracted from the patched main module."""
+    return main_module._serialize
+
+
 class TestSerialize:
 
-    @pytest.fixture(autouse=True)
-    def _get_serialize(self, main_module):
-        self._serialize = main_module._serialize
+    def test_nan_float(self, _serialize):
+        assert _serialize(float("nan")) is None
 
-    def test_nan_float(self):
-        assert self._serialize(float("nan")) is None
+    def test_normal_float(self, _serialize):
+        assert _serialize(3.14) == 3.14
 
-    def test_normal_float(self):
-        assert self._serialize(3.14) == 3.14
-
-    def test_numpy_int(self):
-        result = self._serialize(np.int64(42))
+    def test_numpy_int(self, _serialize):
+        result = _serialize(np.int64(42))
         assert result == 42
         assert isinstance(result, int)
 
-    def test_numpy_float(self):
-        result = self._serialize(np.float64(2.5))
+    def test_numpy_float(self, _serialize):
+        result = _serialize(np.float64(2.5))
         assert result == 2.5
         assert isinstance(result, float)
 
-    def test_numpy_float_nan(self):
-        assert self._serialize(np.float64("nan")) is None
+    def test_numpy_float_nan(self, _serialize):
+        assert _serialize(np.float64("nan")) is None
 
-    def test_dict_recursive(self):
-        result = self._serialize({"a": np.int64(1), "b": float("nan")})
+    def test_dict_recursive(self, _serialize):
+        result = _serialize({"a": np.int64(1), "b": float("nan")})
         assert result == {"a": 1, "b": None}
 
-    def test_list_recursive(self):
-        result = self._serialize([np.int64(1), float("nan"), "hello"])
+    def test_list_recursive(self, _serialize):
+        result = _serialize([np.int64(1), float("nan"), "hello"])
         assert result == [1, None, "hello"]
 
-    def test_dataframe_conversion(self):
+    def test_dataframe_conversion(self, _serialize):
         df = pd.DataFrame([{"x": np.int64(1), "y": 2.0}])
-        result = self._serialize(df)
+        result = _serialize(df)
         assert result == [{"x": 1, "y": 2.0}]
 
-    def test_string_passthrough(self):
-        assert self._serialize("hello") == "hello"
+    def test_string_passthrough(self, _serialize):
+        assert _serialize("hello") == "hello"
 
-    def test_none_passthrough(self):
-        assert self._serialize(None) is None
+    def test_none_passthrough(self, _serialize):
+        assert _serialize(None) is None
 
 
 # ===================================================================

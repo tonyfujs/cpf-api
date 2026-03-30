@@ -15,13 +15,16 @@ from src.analysis2 import preprocess_data_v2
 _INDICATORS = ["cereal_yield", "water_stress_withdrawal_ratio"]
 
 
-def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
-    """Convenience wrapper that calls preprocess_data_v2 with defaults.
-
-    Patches MIN_COUNTRIES_FOR_LATEST to 2 so the small 4-country fixture
+@pytest.fixture(autouse=True)
+def _low_country_threshold(monkeypatch):
+    """Patch MIN_COUNTRIES_FOR_LATEST to 2 so the small 4-country fixture
     exceeds the threshold and get_best_year_for_indicator returns an actual
-    year instead of the ">2010" sentinel.
-    """
+    year instead of the ">2010" sentinel."""
+    monkeypatch.setattr(src.utils, "MIN_COUNTRIES_FOR_LATEST", 2)
+
+
+def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
+    """Convenience wrapper that calls preprocess_data_v2 with defaults."""
     kwargs = dict(
         data=analysis_data,
         ref=analysis_ref,
@@ -31,12 +34,7 @@ def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
         aggregation_exclusions=set(),
     )
     kwargs.update(overrides)
-    original = src.utils.MIN_COUNTRIES_FOR_LATEST
-    try:
-        src.utils.MIN_COUNTRIES_FOR_LATEST = 2
-        return preprocess_data_v2(**kwargs)
-    finally:
-        src.utils.MIN_COUNTRIES_FOR_LATEST = original
+    return preprocess_data_v2(**kwargs)
 
 
 # ---------------------------------------------------------------------------

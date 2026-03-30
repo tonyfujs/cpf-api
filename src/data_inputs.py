@@ -148,7 +148,7 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     ]
     df["year"]  = pd.to_numeric(df["year"],  errors="coerce")
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
-    #df = df.dropna(subset=["value", "year"])
+    # TODO: investigate whether dropna is needed here — see QUESTIONS.md §best_year_global
     return df.reset_index(drop=True)
 
 # Ref sheet loader
