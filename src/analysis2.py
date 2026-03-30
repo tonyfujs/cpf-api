@@ -1,0 +1,282 @@
+"""
+analysis2.py
+============
+Layer 3 – v2 orchestration function.
+
+Single entry point
+------------------
+    preprocess_data_v2(data, ref, country_code, indicators,
+                       indicator_metadata, aggregation_exclusions)
+
+Returns a dict of four DataFrames:
+    "values"                     — country value + group means at country best year
+    "percentile_rank"            — global PR + group-mean PRs at global best year
+    "percentile_rank_sector_mean"— sub-category-weighted sector means of PR columns (0-100)
+    "distance"                   — benchmarking scores (income_group + region)
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.data_inputs import (
+    INCOME_GROUP_FULL_TO_ABBREV,
+    REGION_FULL_TO_ABBREV,
+)
+from src.utils import (
+    get_best_year_for_indicator,
+    get_country_classification,
+    get_global_best_year,
+)
+from src.utils2 import (
+    build_global_percentile_rank_table,
+    classify_relative_performance,
+    compute_all_group_mean_percentiles,
+    compute_benchmark_score,
+    resolve_country_window,
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _to_df(rows: list[dict], sort_cols: list[str]) -> pd.DataFrame:
+    """Convert a list of row dicts to a sorted DataFrame."""
+    if not rows:
+        return pd.DataFrame()
+    return (
+        pd.DataFrame(rows)
+        .sort_values(sort_cols)
+        .reset_index(drop=True)
+    )
+
+
+def _build_sector_means_v2(
+    df_pr: pd.DataFrame,
+    region_abbrev: str,
+    income_group_abbrev: str,
+    aggregation_exclusions: set[str],
+) -> pd.DataFrame:
+    """
+    Sub-category-weighted sector means of PR columns, scaled to 0-100.
+
+    Within each sector, indicators are grouped by sub_category. The mean PR
+    is computed within each sub-category, then those sub-category means are
+    averaged to produce the sector mean. Indicators in aggregation_exclusions
+    are dropped before averaging. Sub-categories with no valid data for a
+    column are skipped for that column.
+
+    Adds ``income_group`` (3-letter code) and ``country_relative_performance``
+    columns to the output.
+    """
+    if df_pr.empty:
+        return pd.DataFrame()
+
+    pr_cols = [
+        "mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
+        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
+    ]
+
+    sector_rows: list[dict] = []
+
+    for sect, grp in df_pr.groupby("sector"):
+        grp_included = grp[~grp["indicator_short"].isin(aggregation_exclusions)].copy()
+        if grp_included.empty:
+            continue
+
+        # Use sub_category from the PR DataFrame (already populated)
+        grp_included["sub_category"] = grp_included["sub_category"].fillna("__ungrouped__")
+
+        row: dict = {"sector": sect}
+        for col in pr_cols:
+            if col not in grp_included.columns:
+                continue
+            sub_means: list[float] = []
+            for _, sub_grp in grp_included.groupby("sub_category"):
+                vals = pd.to_numeric(sub_grp[col], errors="coerce").dropna()
+                if not vals.empty:
+                    sub_means.append(float(vals.mean()))
+            row[col] = round(float(np.mean(sub_means) * 100), 2) if sub_means else None
+
+        row["income_group"] = income_group_abbrev
+        row["country_relative_performance"] = classify_relative_performance(
+            row.get("country_pr"),
+            row.get(f"mean_pr_{region_abbrev}"),
+            row.get(f"mean_pr_{income_group_abbrev}"),
+        )
+
+        sector_rows.append(row)
+
+    df = _to_df(sector_rows, ["sector"])
+    leading = ["sector", "income_group", "country_relative_performance"]
+    return df[leading + [c for c in df.columns if c not in leading]]
+
+
+# ---------------------------------------------------------------------------
+# Main v2 orchestration
+# ---------------------------------------------------------------------------
+
+def preprocess_data_v2(
+    data: pd.DataFrame,
+    ref: pd.DataFrame,
+    country_code: str,
+    indicators: list[str],
+    indicator_metadata: dict[str, dict],
+    aggregation_exclusions: set[str],
+) -> dict[str, pd.DataFrame]:
+    """
+    Run the full v2 analysis for one country.
+
+    Returns dict with keys: "values", "percentile_rank",
+    "percentile_rank_sector_mean", "distance".
+    """
+
+    # ── Step 1: Classification ─────────────────────────────────────────────
+    classification = get_country_classification(ref, country_code)
+    region = classification["region"]
+    income_group = classification["income_group"]
+    region_abbrev = REGION_FULL_TO_ABBREV.get(region, "REGION")
+    income_group_abbrev = INCOME_GROUP_FULL_TO_ABBREV.get(income_group, "IG")
+
+    # ── Step 2: Build "values" ─────────────────────────────────────────────
+    values_rows: list[dict] = []
+    # Cache per indicator for reuse in Step 5
+    cache: dict[str, tuple[float | None, pd.DataFrame, int | str | None]] = {}
+
+    for ind in indicators:
+        meta = indicator_metadata[ind]
+        country_best_year = get_best_year_for_indicator(data, ind, country_code)
+        country_val, pool_df = resolve_country_window(
+            data, country_code, ind, country_best_year,
+        )
+        cache[ind] = (country_val, pool_df, country_best_year)
+
+        # Group mean for income_group
+        if not pool_df.empty:
+            ig_vals = pool_df.loc[pool_df["income_group"] == income_group, "value"].dropna()
+            group_mean_ig = round(float(ig_vals.mean()), 6) if not ig_vals.empty else None
+        else:
+            group_mean_ig = None
+
+        # Group mean for region
+        if not pool_df.empty:
+            reg_vals = pool_df.loc[pool_df["region"] == region, "value"].dropna()
+            group_mean_reg = round(float(reg_vals.mean()), 6) if not reg_vals.empty else None
+        else:
+            group_mean_reg = None
+
+        values_rows.append({
+            "sector": meta["sector"],
+            "indicator_short": ind,
+            "indicator_full": meta["full_name"],
+            "direction": meta["direction"],
+            "country_best_year": country_best_year,
+            "country_value": round(country_val, 6) if country_val is not None else None,
+            "group_mean_income_group": group_mean_ig,
+            "group_mean_region": group_mean_reg,
+        })
+
+    # ── Step 3: Build "percentile_rank" ────────────────────────────────────
+    global_best_years = {
+        ind: get_global_best_year(data, ind) for ind in indicators
+    }
+    pr_table = build_global_percentile_rank_table(
+        data, global_best_years, indicator_metadata,
+    )
+
+    pr_rows: list[dict] = []
+    for ind in indicators:
+        meta = indicator_metadata[ind]
+        gby = global_best_years.get(ind)
+        if gby is None:
+            continue
+
+        # Extract country's PR from PR table
+        ind_slice = pr_table[pr_table["indicator_short"] == ind]
+        country_pr_rows = ind_slice[ind_slice["country_code"] == country_code]
+        if not country_pr_rows.empty:
+            raw_pr = float(country_pr_rows.iloc[0]["percentile_rank"])
+            country_pr = None if np.isnan(raw_pr) else raw_pr
+        else:
+            country_pr = None
+
+        # Join PR table slice with group labels from raw data
+        ind_year_data = data[
+            (data["indicator_short"] == ind) & (data["year"] == gby)
+        ]
+        pr_with_groups = ind_slice.set_index("country_code").join(
+            ind_year_data[["country_code", "income_group", "region"]]
+            .drop_duplicates(subset=["country_code"])
+            .set_index("country_code"),
+            how="left",
+        )
+
+        # Compute group-mean PRs
+        group_prs = compute_all_group_mean_percentiles(
+            pr_with_groups["value"],
+            pr_with_groups[["income_group", "region"]],
+            meta["direction"],
+            region,
+            region_abbrev,
+        )
+        # Round group PR values
+        group_prs_rounded = {
+            k: (round(v, 6) if v is not None else None)
+            for k, v in group_prs.items()
+        }
+
+        pr_rows.append({
+            "sector": meta["sector"],
+            "indicator_short": ind,
+            "indicator_full": meta["full_name"],
+            "direction": meta["direction"],
+            "sub_category": meta.get("sub_category"),
+            "global_best_year": gby,
+            "country_pr": round(country_pr, 6) if country_pr is not None else None,
+            **group_prs_rounded,
+        })
+
+    # ── Step 4: Build "percentile_rank_sector_mean" ────────────────────────
+    df_pr = _to_df(pr_rows, ["sector", "indicator_short"])
+    df_sector_means = _build_sector_means_v2(df_pr, region_abbrev, income_group_abbrev, aggregation_exclusions)
+
+    # ── Step 5: Build "distance" ───────────────────────────────────────────
+    distance_rows: list[dict] = []
+    for ind in indicators:
+        meta = indicator_metadata[ind]
+        country_val, pool_df, _ = cache[ind]
+
+        for bench_type in ["income_group", "region"]:
+            if bench_type == "income_group":
+                bench_col = "income_group"
+                bench_label = income_group
+            else:
+                bench_col = "region"
+                bench_label = region
+
+            score = compute_benchmark_score(
+                pool_df, country_val, bench_col, bench_label, meta["direction"],
+            )
+
+            distance_rows.append({
+                "sector": meta["sector"],
+                "indicator_short": ind,
+                "indicator_full": meta["full_name"],
+                "direction": meta["direction"],
+                "sub_category": meta.get("sub_category"),
+                "benchmark_type": bench_type,
+                "benchmark_score": score,
+            })
+
+    # ── Assemble results ──────────────────────────────────────────────────
+    df_values = _to_df(values_rows, ["sector", "indicator_short"])
+    df_distance = _to_df(distance_rows, ["sector", "indicator_short", "benchmark_type"])
+
+    return {
+        "values": df_values,
+        "percentile_rank": df_pr,
+        "percentile_rank_sector_mean": df_sector_means,
+        "distance": df_distance,
+    }

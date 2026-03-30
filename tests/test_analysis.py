@@ -581,7 +581,7 @@ class TestBuildBarChartRow:
     def test_returns_dict_with_pr_columns(self, bar_data, pr_table):
         row = _build_bar_chart_row(
             bar_data, pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield (kg per hectare)",
+            "higher_is_better", "Agriculture", "Cereal yield (kg per hectare)",
             "Latin America & Caribbean", "LCN",
         )
         assert row is not None
@@ -592,7 +592,8 @@ class TestBuildBarChartRow:
     def test_none_global_year_returns_none(self, bar_data, pr_table):
         row = _build_bar_chart_row(
             bar_data, pr_table, "PER", "cereal_yield", None,
-            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+            "higher_is_better", "Agriculture", "Cereal yield",
+            "Latin America & Caribbean", "LCN",
         )
         assert row is None
 
@@ -602,14 +603,15 @@ class TestBuildBarChartRow:
         ])
         row = _build_bar_chart_row(
             bar_data, empty_pr, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+            "higher_is_better", "Agriculture", "Cereal yield",
+            "Latin America & Caribbean", "LCN",
         )
         assert row is None
 
     def test_country_pr_extracted(self, bar_data, pr_table):
         row = _build_bar_chart_row(
             bar_data, pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield (kg per hectare)",
+            "higher_is_better", "Agriculture", "Cereal yield (kg per hectare)",
             "Latin America & Caribbean", "LCN",
         )
         assert row["country_pr"] is not None
@@ -619,7 +621,8 @@ class TestBuildBarChartRow:
         """Country not in the PR table → country_pr is None."""
         row = _build_bar_chart_row(
             bar_data, pr_table, "ZZZ", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+            "higher_is_better", "Agriculture", "Cereal yield",
+            "Latin America & Caribbean", "LCN",
         )
         assert row is not None
         assert row["country_pr"] is None
@@ -627,7 +630,7 @@ class TestBuildBarChartRow:
     def test_income_group_means_present(self, bar_data, pr_table):
         row = _build_bar_chart_row(
             bar_data, pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield (kg per hectare)",
+            "higher_is_better", "Agriculture", "Cereal yield (kg per hectare)",
             "Latin America & Caribbean", "LCN",
         )
         # All four income group columns should be present
@@ -637,7 +640,7 @@ class TestBuildBarChartRow:
     def test_region_mean_present(self, bar_data, pr_table):
         row = _build_bar_chart_row(
             bar_data, pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield (kg per hectare)",
+            "higher_is_better", "Agriculture", "Cereal yield (kg per hectare)",
             "Latin America & Caribbean", "LCN",
         )
         assert "mean_pr_LCN" in row
@@ -662,11 +665,13 @@ class TestBuildBarChartRow:
         ])
         row_no_dup = _build_bar_chart_row(
             dup_data.drop_duplicates(), pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+            "higher_is_better", "Agriculture", "Cereal yield",
+            "Latin America & Caribbean", "LCN",
         )
         row_with_dup = _build_bar_chart_row(
             dup_data, pr_table, "PER", "cereal_yield", 2018,
-            "Agriculture", "Cereal yield", "Latin America & Caribbean", "LCN",
+            "higher_is_better", "Agriculture", "Cereal yield",
+            "Latin America & Caribbean", "LCN",
         )
         # Group means should be identical whether raw data has duplicates or not
         assert row_no_dup["mean_pr_UMI"] == pytest.approx(row_with_dup["mean_pr_UMI"])

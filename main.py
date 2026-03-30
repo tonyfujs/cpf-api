@@ -22,11 +22,13 @@ from src.data_inputs import (
     VALID_BENCHMARK_TYPES,
     INDICATOR_CATALOGUE,
     REGION_ABBREV,
+    build_indicator_metadata,
     load_aggregation_exclusions,
     load_data,
     load_indicator_selection,
 )
 from src.analysis import preprocess_data
+from src.analysis2 import preprocess_data_v2
 
 # ---------------------------------------------------------------------------
 # App & data loading
@@ -53,6 +55,7 @@ _aggregation_exclusions = load_aggregation_exclusions(AGGREGATION_EXCLUSIONS_PAT
 _datasets = load_data(EXCEL_PATH)
 _data: pd.DataFrame = _datasets["data"]
 _ref: pd.DataFrame = _datasets["ref"]
+_indicator_metadata = build_indicator_metadata()
 
 
 # ---------------------------------------------------------------------------
@@ -159,3 +162,22 @@ def get_regions():
         for abbrev, name in REGION_ABBREV.items()
     ]
     return JSONResponse(content=records)
+
+
+@app.get("/v2/get_data", response_class=JSONResponse)
+def get_data_v2(
+    country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
+):
+    available = _data["country_code"].dropna().unique().tolist()
+    if country not in available:
+        raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
+    try:
+        result = preprocess_data_v2(
+            _data, _ref, country_code=country, indicators=_indicators,
+            indicator_metadata=_indicator_metadata, aggregation_exclusions=_aggregation_exclusions,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Internal error: {exc}") from exc
+    return JSONResponse(content=_serialize(result))
