@@ -89,7 +89,8 @@ def main_module():
              "Agriculture": ["cereal_yield"],
              "Water": ["water_stress_withdrawal_ratio"],
          }), \
-         patch("builtins.open", MagicMock()):
+         patch("builtins.open", MagicMock()), \
+         patch("src.utils.MIN_COUNTRIES_FOR_LATEST", 2):
 
         # Force reimport of main so module-level code runs with patches
         if "main" in sys.modules:
