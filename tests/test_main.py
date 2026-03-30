@@ -5,11 +5,14 @@ Module-level data loading is patched to avoid Excel dependency.
 """
 
 import importlib
+import io
 import sys
 import numpy as np
 import pandas as pd
 import pytest
-from unittest.mock import patch, MagicMock
+
+import src.data_inputs
+import src.utils
 
 
 @pytest.fixture(scope="module")
@@ -33,15 +36,18 @@ def main_module(analysis_data, analysis_ref):
          "sector": "Water", "direction": "lower_is_better", "sub_category": "Water resources"},
     ]
 
-    with patch("src.data_inputs.load_indicator_catalogue", return_value=mock_catalogue), \
-         patch("src.data_inputs.load_raw_data", return_value=data), \
-         patch("src.data_inputs.load_country_reference", return_value=ref), \
-         patch("src.data_inputs.yaml.safe_load", return_value={
-             "Agriculture": ["cereal_yield"],
-             "Water": ["water_stress_withdrawal_ratio"],
-         }), \
-         patch("builtins.open", MagicMock()), \
-         patch("src.utils.MIN_COUNTRIES_FOR_LATEST", 2):
+    indicator_selection = {
+        "Agriculture": ["cereal_yield"],
+        "Water": ["water_stress_withdrawal_ratio"],
+    }
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(src.data_inputs, "load_indicator_catalogue", lambda *a, **kw: mock_catalogue)
+        mp.setattr(src.data_inputs, "load_raw_data", lambda *a, **kw: data)
+        mp.setattr(src.data_inputs, "load_country_reference", lambda *a, **kw: ref)
+        mp.setattr(src.data_inputs.yaml, "safe_load", lambda *a, **kw: indicator_selection)
+        mp.setattr("builtins.open", lambda *a, **kw: io.StringIO())
+        mp.setattr(src.utils, "MIN_COUNTRIES_FOR_LATEST", 2)
 
         # Force reimport of main so module-level code runs with patches
         if "main" in sys.modules:
