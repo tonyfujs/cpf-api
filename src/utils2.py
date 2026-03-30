@@ -11,6 +11,7 @@ Functions
 resolve_country_window          Extract country value and comparison pool for one indicator/year
 build_global_percentile_rank_table  Thin wrapper around build_percentile_rank_table
 compute_all_group_mean_percentiles  Mean PRs for all income groups + focal region
+classify_relative_performance   Country PR vs region/income-group means → label
 compute_benchmark_score         Benchmarking score from a pool DataFrame
 """
 
@@ -168,7 +169,46 @@ def compute_all_group_mean_percentiles(
 
 
 # ---------------------------------------------------------------------------
-# Function 4: compute_benchmark_score
+# Function 4: classify_relative_performance
+# ---------------------------------------------------------------------------
+
+def classify_relative_performance(
+    country_pr: float | None,
+    region_mean_pr: float | None,
+    income_group_mean_pr: float | None,
+) -> str | None:
+    """
+    Classify a country's performance relative to its region and income group.
+
+    Compares the country's percentile rank against both the region mean PR
+    and income group mean PR. Returns one of:
+        "beat_both"         — country PR > both group means
+        "beat_region"       — country PR > region mean only
+        "beat_income_group" — country PR > income group mean only
+        "beat_none"         — country PR ≤ both group means
+
+    Returns None if country_pr or both comparison values are None.
+    """
+    if country_pr is None:
+        return None
+    if region_mean_pr is None and income_group_mean_pr is None:
+        return None
+
+    beats_region = region_mean_pr is not None and country_pr > region_mean_pr
+    beats_ig = income_group_mean_pr is not None and country_pr > income_group_mean_pr
+
+    if beats_region and beats_ig:
+        return "beat_both"
+    elif beats_region:
+        return "beat_region"
+    elif beats_ig:
+        return "beat_income_group"
+    else:
+        return "beat_none"
+
+
+# ---------------------------------------------------------------------------
+# Function 5: compute_benchmark_score
 # ---------------------------------------------------------------------------
 
 def compute_benchmark_score(

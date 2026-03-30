@@ -11,6 +11,7 @@ import pytest
 from src.utils import YEAR_SENTINEL
 from src.utils2 import (
     build_global_percentile_rank_table,
+    classify_relative_performance,
     compute_all_group_mean_percentiles,
     compute_benchmark_score,
     resolve_country_window,
@@ -147,7 +148,51 @@ class TestComputeAllGroupMeanPercentiles:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Function 4: compute_benchmark_score
+# Function 4: classify_relative_performance
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestClassifyRelativePerformance:
+    def test_beat_both(self):
+        assert classify_relative_performance(80.0, 60.0, 50.0) == "beat_both"
+
+    def test_beat_region_only(self):
+        assert classify_relative_performance(55.0, 50.0, 70.0) == "beat_region"
+
+    def test_beat_income_group_only(self):
+        assert classify_relative_performance(55.0, 70.0, 50.0) == "beat_income_group"
+
+    def test_beat_none(self):
+        assert classify_relative_performance(30.0, 60.0, 50.0) == "beat_none"
+
+    def test_equal_to_both_is_beat_none(self):
+        assert classify_relative_performance(50.0, 50.0, 50.0) == "beat_none"
+
+    def test_equal_to_region_beats_income_group(self):
+        assert classify_relative_performance(50.0, 50.0, 40.0) == "beat_income_group"
+
+    def test_country_pr_none_returns_none(self):
+        assert classify_relative_performance(None, 60.0, 50.0) is None
+
+    def test_both_comparisons_none_returns_none(self):
+        assert classify_relative_performance(80.0, None, None) is None
+
+    def test_region_none_beats_income_group(self):
+        # region unavailable, country beats income group
+        assert classify_relative_performance(80.0, None, 50.0) == "beat_income_group"
+
+    def test_region_none_does_not_beat_income_group(self):
+        assert classify_relative_performance(30.0, None, 50.0) == "beat_none"
+
+    def test_income_group_none_beats_region(self):
+        # income group unavailable, country beats region
+        assert classify_relative_performance(80.0, 50.0, None) == "beat_region"
+
+    def test_income_group_none_does_not_beat_region(self):
+        assert classify_relative_performance(30.0, 50.0, None) == "beat_none"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Function 5: compute_benchmark_score
 # ═══════════════════════════════════════════════════════════════════════════
 
 class TestComputeBenchmarkScore:

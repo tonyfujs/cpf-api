@@ -429,31 +429,36 @@ class TestGetCountryValue:
 class TestGroupMeanPercentile:
 
     def test_normal_group(self):
-        prs = pd.Series([0.2, 0.4, 0.6])
+        vals = pd.Series([10.0, 20.0, 30.0])
         labels = pd.Series(["A", "A", "B"])
-        # Group "A": mean(0.2, 0.4) = 0.3
-        assert group_mean_percentile(prs, labels, "A") == pytest.approx(0.3)
+        # Group "A": mean(10, 20) = 15
+        # percentile_rank_inc([10,20,30], 15): count(<15)=1, 1/(3-1) = 0.5
+        assert group_mean_percentile(vals, labels, "A", "higher_is_better") == pytest.approx(0.5)
 
     def test_no_matching_group(self):
-        prs = pd.Series([0.5])
+        vals = pd.Series([10.0])
         labels = pd.Series(["A"])
-        assert group_mean_percentile(prs, labels, "B") is None
+        assert group_mean_percentile(vals, labels, "B", "higher_is_better") is None
 
     def test_single_member_group(self):
-        prs = pd.Series([0.8])
-        labels = pd.Series(["X"])
-        assert group_mean_percentile(prs, labels, "X") == pytest.approx(0.8)
+        vals = pd.Series([10.0, 20.0, 30.0])
+        labels = pd.Series(["X", "Y", "Z"])
+        # Group "X" has value 10, rank against [10,20,30] higher_is_better → 0.0
+        result = group_mean_percentile(vals, labels, "X", "higher_is_better")
+        assert result == pytest.approx(0.0)
 
     def test_nan_values_dropped(self):
-        prs = pd.Series([0.2, np.nan, 0.6])
+        vals = pd.Series([10.0, np.nan, 30.0])
         labels = pd.Series(["A", "A", "A"])
-        # mean(0.2, 0.6) = 0.4
-        assert group_mean_percentile(prs, labels, "A") == pytest.approx(0.4)
+        # Group "A" after dropna: [10, 30], mean = 20
+        # all_valid after dropna: [10, 30]
+        # percentile_rank_inc([10,30], 20): count(<20)=1, 1/(2-1) = 1.0
+        assert group_mean_percentile(vals, labels, "A", "higher_is_better") == pytest.approx(1.0)
 
     def test_all_nan_returns_none(self):
-        prs = pd.Series([np.nan, np.nan])
+        vals = pd.Series([np.nan, np.nan])
         labels = pd.Series(["A", "A"])
-        assert group_mean_percentile(prs, labels, "A") is None
+        assert group_mean_percentile(vals, labels, "A", "higher_is_better") is None
 
 
 # ===================================================================

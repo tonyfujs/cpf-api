@@ -126,6 +126,9 @@ REGION_ABBREV = {
 # Reverse lookup: full region name → abbreviation
 REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
 
+# Reverse lookup: full income group name → abbreviation
+INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
+
 
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:

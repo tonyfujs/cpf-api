@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from src.data_inputs import (
-    INCOME_GROUP_ABBREV,
+    INCOME_GROUP_FULL_TO_ABBREV,
     REGION_FULL_TO_ABBREV,
 )
 from src.utils import (
@@ -31,6 +31,7 @@ from src.utils import (
 )
 from src.utils2 import (
     build_global_percentile_rank_table,
+    classify_relative_performance,
     compute_all_group_mean_percentiles,
     compute_benchmark_score,
     resolve_country_window,
@@ -55,6 +56,7 @@ def _to_df(rows: list[dict], sort_cols: list[str]) -> pd.DataFrame:
 def _build_sector_means_v2(
     df_pr: pd.DataFrame,
     region_abbrev: str,
+    income_group_abbrev: str,
     aggregation_exclusions: set[str],
 ) -> pd.DataFrame:
     """
@@ -65,6 +67,9 @@ def _build_sector_means_v2(
     averaged to produce the sector mean. Indicators in aggregation_exclusions
     are dropped before averaging. Sub-categories with no valid data for a
     column are skipped for that column.
+
+    Adds ``income_group`` (3-letter code) and ``country_relative_performance``
+    columns to the output.
     """
     if df_pr.empty:
         return pd.DataFrame()
@@ -95,9 +100,18 @@ def _build_sector_means_v2(
                     sub_means.append(float(vals.mean()))
             row[col] = round(float(np.mean(sub_means) * 100), 2) if sub_means else None
 
+        row["income_group"] = income_group_abbrev
+        row["country_relative_performance"] = classify_relative_performance(
+            row.get("country_pr"),
+            row.get(f"mean_pr_{region_abbrev}"),
+            row.get(f"mean_pr_{income_group_abbrev}"),
+        )
+
         sector_rows.append(row)
 
-    return _to_df(sector_rows, ["sector"])
+    df = _to_df(sector_rows, ["sector"])
+    leading = ["sector", "income_group", "country_relative_performance"]
+    return df[leading + [c for c in df.columns if c not in leading]]
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +138,7 @@ def preprocess_data_v2(
     region = classification["region"]
     income_group = classification["income_group"]
     region_abbrev = REGION_FULL_TO_ABBREV.get(region, "REGION")
+    income_group_abbrev = INCOME_GROUP_FULL_TO_ABBREV.get(income_group, "IG")
 
     # ── Step 2: Build "values" ─────────────────────────────────────────────
     values_rows: list[dict] = []
@@ -225,7 +240,7 @@ def preprocess_data_v2(
 
     # ── Step 4: Build "percentile_rank_sector_mean" ────────────────────────
     df_pr = _to_df(pr_rows, ["sector", "indicator_short"])
-    df_sector_means = _build_sector_means_v2(df_pr, region_abbrev, aggregation_exclusions)
+    df_sector_means = _build_sector_means_v2(df_pr, region_abbrev, income_group_abbrev, aggregation_exclusions)
 
     # ── Step 5: Build "distance" ───────────────────────────────────────────
     distance_rows: list[dict] = []
