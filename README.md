@@ -1,5 +1,9 @@
 # CPF Data Analysis API
 
+## For git-backed deployments on PositConnect
+Run the following command, commit and push the output after each update that needs to be published:
+`rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
+
 ## Setup
 
 ### 1. Create and activate the virtual environment
