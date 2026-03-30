@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "locale": "English_United States.1252",
+  "metadata": {
+    "appmode": "python-fastapi",
+    "entrypoint": "main:app"
+  },
+  "python": {
+    "version": "3.11.9",
+    "package_manager": {
+      "name": "pip",
+      "version": "26.0.1",
+      "package_file": "requirements.txt"
+    }
+  },
+  "environment": {
+    "python": {
+      "requires": ">=3.11"
+    }
+  },
+  "files": {
+    "requirements.txt": {
+      "checksum": "26b27e1b3c8c186705baefcf369fc6c5"
+    },
+    ".claude/skills/learning-opportunities/resources/orientation.md": {
+      "checksum": "43e4f8a8b1cf336fd68a56f2c6d4614c"
+    },
+    ".claude/skills/quarto-expert/references/extensions-and-filters.md": {
+      "checksum": "47445d4e1d01848a4432edb51a782aa2"
+    },
+    ".claude/skills/quarto-expert/references/projects.md": {
+      "checksum": "dc4125d6083357523d369374c978c9bb"
+    },
+    ".claude/skills/quarto-expert/references/theming.md": {
+      "checksum": "e69b006c763ab34ec4045cb585141bdb"
+    },
+    ".claude/skills/quarto-expert/skill.md": {
+      "checksum": "b86798995d3c001ce8b3fbb833c44af4"
+    },
+    ".coverage": {
+      "checksum": "4b11eaba941acefb2934ab4d9eb641ff"
+    },
+    ".gitignore": {
+      "checksum": "e1ad648b21f5189ef4077e6050cad2ab"
+    },
+    ".posit/publish/cpf-api-LAHU.toml": {
+      "checksum": "c8e170f68a4aa3f796f7883647eeaf6f"
+    },
+    ".posit/publish/deployments/deployment-MFAC.toml": {
+      "checksum": "d96443dda8a24705f2292f2af4a5f7c8"
+    },
+    ".pytest_cache/.gitignore": {
+      "checksum": "85757ff2adfbaf633a1dd16a265f8826"
+    },
+    ".pytest_cache/CACHEDIR.TAG": {
+      "checksum": "f552fcc7d0ecdb6607533519d6898357"
+    },
+    ".pytest_cache/README.md": {
+      "checksum": "11c87436abd496719b2727c87d217993"
+    },
+    ".pytest_cache/v/cache/lastfailed": {
+      "checksum": "99914b932bd37a50b983c5e7c90ae93b"
+    },
+    ".pytest_cache/v/cache/nodeids": {
+      "checksum": "166495292b0c85aba545b1b1e6696d15"
+    },
+    ".vscode/launch.json": {
+      "checksum": "113db6b680776c48187f62ab53629513"
+    },
+    "CLAUDE.md": {
+      "checksum": "057f74f3381effaeade6d04e4d399503"
+    },
+    "QUESTIONS.md": {
+      "checksum": "16202226c552c72b87769e59f125bd99"
+    },
+    "README.html": {
+      "checksum": "26f0680a5d939a9b7dfec43b7b04aef3"
+    },
+    "README.md": {
+      "checksum": "da92bf08449f7b629834df7bc2fe1cbd"
+    },
+    "README_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "README_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "README_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "README_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "README_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "README_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "README_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "README_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "README_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "README_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "README_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "README_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "README_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "TODO.md": {
+      "checksum": "18b60b0526e29fa4cfe3a6219a48bf96"
+    },
+    "aggregation_exclusions.yaml": {
+      "checksum": "9d6cf81059ceed47350f4dc442d7176c"
+    },
+    "docs/excel-logic.md": {
+      "checksum": "b18ed5d7a43410a5777a380a89704cd0"
+    },
+    "docs/graphs-pipeline-walkthrough.html": {
+      "checksum": "2998eef27afe5774a2b223148db7a81c"
+    },
+    "docs/graphs-pipeline-walkthrough.qmd": {
+      "checksum": "f2df7d191a0f26074e25870df2704aa2"
+    },
+    "docs/superpowers/plans/2026-03-27-v2-api-refactoring.md": {
+      "checksum": "82b99ba5eed2569544cb06c79f9d8c98"
+    },
+    "docs/v2-refactoring-spec.html": {
+      "checksum": "bce846b260546f9825b538a1d562630e"
+    },
+    "docs/v2-refactoring-spec.md": {
+      "checksum": "2926819a0f84d5089ec7d397b96fee07"
+    },
+    "docs/v2-refactoring-spec_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "docs/v2-refactoring-spec_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "docs/v2-refactoring-spec_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "docs/v2-refactoring-spec_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "docs/v2-refactoring-spec_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "docs/v2-refactoring-spec_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "htmlcov/.gitignore": {
+      "checksum": "c73b885029da54931fa7b131fb3effb2"
+    },
+    "htmlcov/class_index.html": {
+      "checksum": "9fc0ad90d4895622098a21a013479cb6"
+    },
+    "htmlcov/coverage_html_cb_188fc9a4.js": {
+      "checksum": "e33b183070a87c3bee0d7a899e7502f2"
+    },
+    "htmlcov/favicon_32_cb_c827f16f.png": {
+      "checksum": "fe1c45ede5eaa2eaa3aff71f210afb26"
+    },
+    "htmlcov/function_index.html": {
+      "checksum": "456d4c2b132fed9161c2767483fcb09b"
+    },
+    "htmlcov/index.html": {
+      "checksum": "c91a6f9174e8b00b4941bac8fc7a7aa5"
+    },
+    "htmlcov/keybd_closed_cb_900cfef5.png": {
+      "checksum": "8285ae9f3a2652fbb7ffb8575590d91f"
+    },
+    "htmlcov/main_py.html": {
+      "checksum": "3afbeb35250646a811e4cfcf9deeafa9"
+    },
+    "htmlcov/status.json": {
+      "checksum": "c032c85006ccae80fd71a42f8c627a83"
+    },
+    "htmlcov/style_cb_5c747636.css": {
+      "checksum": "9f5b9daa6e815834b46c60bfa6ac6ab0"
+    },
+    "htmlcov/z_145eef247bfb46b6___init___py.html": {
+      "checksum": "d9b71f81450241ee8470f0f774bdd1c3"
+    },
+    "htmlcov/z_145eef247bfb46b6_analysis_py.html": {
+      "checksum": "a76bac94c71200f93e44ee90fc54dc77"
+    },
+    "htmlcov/z_145eef247bfb46b6_data_inputs_py.html": {
+      "checksum": "1a5ce40b079884483237f3260ca2309c"
+    },
+    "htmlcov/z_145eef247bfb46b6_dev_py.html": {
+      "checksum": "41efa94113cdd3f8617b4596510d4c38"
+    },
+    "htmlcov/z_145eef247bfb46b6_example_usage_py.html": {
+      "checksum": "228f96659ea154c7a5264275f74f5412"
+    },
+    "htmlcov/z_145eef247bfb46b6_utils_py.html": {
+      "checksum": "0116a266f3d5be408d86f88b0d3670da"
+    },
+    "htmlcov/z_a44f0ac069e85531_conftest_py.html": {
+      "checksum": "4601c7cb231abdda0fbb67beceb5250d"
+    },
+    "htmlcov/z_a44f0ac069e85531_test_analysis_py.html": {
+      "checksum": "bfa34d93d1a8bd8e06260f439b8024c8"
+    },
+    "htmlcov/z_a44f0ac069e85531_test_data_inputs_py.html": {
+      "checksum": "de302001b96a1818f1cf38bafe82161c"
+    },
+    "htmlcov/z_a44f0ac069e85531_test_dev_py.html": {
+      "checksum": "207427e8e06487af652d7951260125c3"
+    },
+    "htmlcov/z_a44f0ac069e85531_test_main_py.html": {
+      "checksum": "920d684b5d078ca42c23f40e5dd99544"
+    },
+    "htmlcov/z_a44f0ac069e85531_test_utils_py.html": {
+      "checksum": "a6d4400887c2bfe18df420ffa327bdc9"
+    },
+    "indicators.yaml": {
+      "checksum": "0d1b4bfee9fc4be8983dcdf7fa1d7523"
+    },
+    "inputs/GRID_Master_Yemen_U2.xlsx": {
+      "checksum": "a1baca5aeec1d2b613b5a50a937e9a19"
+    },
+    "inputs/GRID_Master_Yemen_U3.xlsx": {
+      "checksum": "740d76045d51aa0f8cd5aa31bfe0e79a"
+    },
+    "inputs/GRID_Master_mock_data.xlsx": {
+      "checksum": "94c51b861a52c963cf27183194cb7020"
+    },
+    "inputs/bchmrk.csv": {
+      "checksum": "f8a53a691cb59dc7bc5bb06b192adf0b"
+    },
+    "inputs/cpf-indicators-groups.csv": {
+      "checksum": "c851232d81234c4f72efe217e3946c98"
+    },
+    "inputs/indicator_catalogue.csv": {
+      "checksum": "1edb20c59b0820173b69273c72f94db0"
+    },
+    "main.py": {
+      "checksum": "b81cd27cc1a6dbb2f5aed86ebdaa8f43"
+    },
+    "project.instructions.md": {
+      "checksum": "3fb289affedfb9ecb9ea8f8ed9f7c2c0"
+    },
+    "pyproject.toml": {
+      "checksum": "3d1f68e0f45cd9d2073b5db0ff124579"
+    },
+    "requirements-dev.txt": {
+      "checksum": "fe1a68872a55c983ffbb544a592d0f34"
+    },
+    "src/__init__.py": {
+      "checksum": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "src/__pycache__/__init__.cpython-311.pyc": {
+      "checksum": "7c83332f4afbb3e6937e0feb5d2c070c"
+    },
+    "src/__pycache__/analysis.cpython-311.pyc": {
+      "checksum": "9981c2ff6526e917ad31b842782acfef"
+    },
+    "src/__pycache__/analysis2.cpython-311.pyc": {
+      "checksum": "af65301c4db13395a5713d27a29754d7"
+    },
+    "src/__pycache__/data_inputs.cpython-311.pyc": {
+      "checksum": "341a7ac89c4ae845d1fa5407980320b4"
+    },
+    "src/__pycache__/dev.cpython-311.pyc": {
+      "checksum": "16e14e847f71a1f05d5ad9daa084e0b3"
+    },
+    "src/__pycache__/utils.cpython-311.pyc": {
+      "checksum": "437adc937a75d5629be46afb2f11a964"
+    },
+    "src/__pycache__/utils2.cpython-311.pyc": {
+      "checksum": "105624d2e36a879b566b2aa722133d92"
+    },
+    "src/analysis.py": {
+      "checksum": "43517fa07b242134a7cdfe91392e2d22"
+    },
+    "src/analysis2.py": {
+      "checksum": "7caf108bf805957df674ffe20a322be6"
+    },
+    "src/data_inputs.py": {
+      "checksum": "239b09d8cf6cc945418e6d7c7c3e6151"
+    },
+    "src/dev.py": {
+      "checksum": "d849702acb0b617febfe2a4be41504fd"
+    },
+    "src/example_usage.py": {
+      "checksum": "a6aa5891324663e880771a41cc0db6a8"
+    },
+    "src/utils.py": {
+      "checksum": "08f20b0a884d2293649c6422a19a08e1"
+    },
+    "src/utils2.py": {
+      "checksum": "f38e12926555eb18ea8c6548e344339a"
+    },
+    "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "b7c4ab0e0807e19f28373708c72874ac"
+    },
+    "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc.29992": {
+      "checksum": "0b468f9cb7d75d918e71785eda05f39e"
+    },
+    "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc.9336": {
+      "checksum": "0b468f9cb7d75d918e71785eda05f39e"
+    },
+    "tests/__pycache__/test_analysis.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "f8b96d81d9f564438393a21bf92fb296"
+    },
+    "tests/__pycache__/test_analysis2.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "33d35797c6bfdd05cdb6e1e62c856588"
+    },
+    "tests/__pycache__/test_data_inputs.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "a5fecff172e0506acae172e4c0376ffd"
+    },
+    "tests/__pycache__/test_dev.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "30a5563f7d9b3d3951053820fa2a2182"
+    },
+    "tests/__pycache__/test_main.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "d1177535fca9ced7bbf1206606ba097d"
+    },
+    "tests/__pycache__/test_utils.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "ca44660f99cba8f02e7a9e721fadfabd"
+    },
+    "tests/__pycache__/test_utils2.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "40aa61dca211d59bc365effb36541da9"
+    },
+    "tests/conftest.py": {
+      "checksum": "b58a6a803e9bd29a270d0126f5456e16"
+    },
+    "tests/test_analysis.py": {
+      "checksum": "c16e26c1d639e4e23ebd53ff49b3cf3c"
+    },
+    "tests/test_analysis2.py": {
+      "checksum": "da2d9e87fddee449e83953146cc39ef6"
+    },
+    "tests/test_data_inputs.py": {
+      "checksum": "4da3b0e260218ed20f80ff5863947e44"
+    },
+    "tests/test_dev.py": {
+      "checksum": "7b460bf23f3e94fca44a566f676394d7"
+    },
+    "tests/test_main.py": {
+      "checksum": "4dd1f1fb13bea4601f3eaadd4046c333"
+    },
+    "tests/test_utils.py": {
+      "checksum": "65992325d3317adfc2e70973b66a3223"
+    },
+    "tests/test_utils2.py": {
+      "checksum": "53b8b6b9c3e810cc3fe21517697d2145"
+    },
+    "uv.lock": {
+      "checksum": "557a1d8da964e348b3c0208a7eb85ae1"
+    }
+  }
+}
