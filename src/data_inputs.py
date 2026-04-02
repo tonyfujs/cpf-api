@@ -9,11 +9,12 @@ Everything else is computed from those two sheets in analysis.py.
 Exports
 -------
 INDICATOR_CATALOGUE  : list of dicts with keys
-                           short_name, full_name, sector, direction, sub_category
+                           short_name, full_name, sector, direction, sub_category, label
 INDICATOR_DIRECTION  : {short_name: "lower_is_better" | "higher_is_better"}
 INDICATOR_SECTOR     : {short_name: sector}
 INDICATOR_FULLNAME   : {short_name: full_name}
 INDICATOR_SUBCATEGORY: {short_name: sub_category | None}
+INDICATOR_LABEL      : {short_name: label | None}
 ALL_INDICATORS       : list of short names in catalogue order
 
 VALID_REGIONS        : list of valid region strings
@@ -45,13 +46,15 @@ CATALOGUE_PATH = Path(__file__).parent.parent / "inputs" / "indicator_catalogue.
 
 
 def load_indicator_catalogue(filepath: str | Path = CATALOGUE_PATH) -> list[dict]:
-    """Load indicator catalogue from CSV. Empty sub_category → None."""
+    """Load indicator catalogue from CSV. Empty sub_category/label → None."""
     records = []
     with open(filepath, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
             if not row["sub_category"]:
                 row["sub_category"] = None
+            if not row.get("label"):
+                row["label"] = None
             records.append(dict(row))
     return records
 
@@ -64,6 +67,7 @@ def build_indicator_metadata() -> dict[str, dict]:
             "sector": ind["sector"],
             "full_name": ind["full_name"],
             "sub_category": ind["sub_category"],
+            "label": ind.get("label"),
         }
         for ind in INDICATOR_CATALOGUE
     }
@@ -77,6 +81,7 @@ INDICATOR_DIRECTION   = dict(zip(_df["short_name"], _df["direction"]))
 INDICATOR_SECTOR      = dict(zip(_df["short_name"], _df["sector"]))
 INDICATOR_FULLNAME    = dict(zip(_df["short_name"], _df["full_name"]))
 INDICATOR_SUBCATEGORY = {ind["short_name"]: ind["sub_category"] for ind in INDICATOR_CATALOGUE}
+INDICATOR_LABEL       = {ind["short_name"]: ind.get("label") for ind in INDICATOR_CATALOGUE}
 ALL_INDICATORS        = _df["short_name"].tolist()
 
 # ---------------------------------------------------------------------------
@@ -129,6 +134,9 @@ REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
 # Reverse lookup: full income group name → abbreviation
 INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
 
+# Case-insensitive mapping from Excel indicator_short → canonical catalogue name
+_INDICATOR_SHORT_CANONICAL = {name.lower(): name for name in ALL_INDICATORS}
+
 
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
@@ -138,6 +146,9 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     Returns a tidy DataFrame with columns:
         sector, indicator, indicator_short, country_code, country,
         year, value, region, income_group
+
+    The ``indicator_short`` column is normalised to match the canonical
+    casing from the indicator catalogue so look-ups are consistent.
     """
     df = pd.read_excel(filepath, sheet_name="Data")
     df = df.iloc[:, :9]                      # drop any trailing empty columns
@@ -148,6 +159,10 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     ]
     df["year"]  = pd.to_numeric(df["year"],  errors="coerce")
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
+    # Normalise indicator_short to catalogue casing
+    df["indicator_short"] = df["indicator_short"].map(
+        lambda x: _INDICATOR_SHORT_CANONICAL.get(str(x).lower(), x)
+    )
     # TODO: investigate whether dropna is needed here — see QUESTIONS.md §best_year_global
     return df.reset_index(drop=True)
 

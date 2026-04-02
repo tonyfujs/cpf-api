@@ -473,6 +473,39 @@ class TestValidateAndClassify:
                 indicators=["nonexistent"],
             )
 
+    def test_mixed_case_indicator_short_in_data(self, analysis_ref):
+        """Data with mixed-case indicator_short must be normalised before validation.
+
+        Regression test: Excel data may use 'Forest_area' or
+        'Deforestation_our_world_data' while the catalogue uses lowercase.
+        load_raw_data normalises the casing; this test verifies the
+        normalised data passes validation.
+        """
+        from src.data_inputs import _INDICATOR_SHORT_CANONICAL
+
+        # Simulate data where indicator_short has Excel-style mixed casing
+        mixed_case_data = pd.DataFrame([
+            ("Environment", "Forest area (% of land area)", "Forest_area",
+             "PER", "Peru", 2018, 55.0, "Latin America & Caribbean", "Upper middle income"),
+            ("Environment", "Deforestation", "Deforestation_our_world_data",
+             "PER", "Peru", 2018, 1200.0, "Latin America & Caribbean", "Upper middle income"),
+        ], columns=[
+            "sector", "indicator", "indicator_short", "country_code",
+            "country", "year", "value", "region", "income_group",
+        ])
+
+        # Apply the same normalisation that load_raw_data does
+        mixed_case_data["indicator_short"] = mixed_case_data["indicator_short"].map(
+            lambda x: _INDICATOR_SHORT_CANONICAL.get(str(x).lower(), x)
+        )
+
+        # Validation should now succeed with the canonical names
+        *_, indicators = _validate_and_classify(
+            mixed_case_data, analysis_ref, "PER", "income_group",
+            indicators=["forest_area", "deforestation_our_world_data"],
+        )
+        assert set(indicators) == {"forest_area", "deforestation_our_world_data"}
+
 
 # ===================================================================
 # _build_tables_row

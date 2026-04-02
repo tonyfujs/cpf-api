@@ -10,6 +10,7 @@ Agriculture:
   - stunting_height_for_age_pct
   - cereal_yield
   - "population%_unable_to_afford_health_ diet"
+  - afs_total_hat
 
 Climate change:
   - consecutive_dry_days
@@ -17,6 +18,7 @@ Climate change:
   - total_ghg_emissions
   - exposure_to_droughts
   - flood_occurrence
+  - co2_intensity
 
 Environment:
   - ocean_health_index
@@ -24,7 +26,6 @@ Environment:
   - protected_land_water_area_share
   - key_ecosystems_hectares
   - marine_protected_areas
-  - tree_cover_loss
   - deforestation_our_world_data
   - forest_area
 

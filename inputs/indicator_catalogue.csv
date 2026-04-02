@@ -1,40 +1,42 @@
-short_name,full_name,sector,direction,sub_category
-food_price_inflation,Food price inflation,Agriculture,lower_is_better,Food and Nutrition
-ipc_phase3_plus_population,Population in Phase 3 food insecurity or above,Agriculture,lower_is_better,Food and Nutrition
-agrifood_ghg_emissions_co2e,Greenhouse gas (GHG) emissions (CO2eq) (AR5) generated from agrifood systems,Agriculture,lower_is_better,
-stunting_height_for_age_pct,Height-for-age <-2 SD (stunting),Agriculture,lower_is_better,Food and Nutrition
-crops_and_livestock_products_rice,Crops and livestock products (Rice),Agriculture,higher_is_better,
-crops_and_livestock_products_cereals,Crops and livestock products (Cereals n.e.c.),Agriculture,higher_is_better,
-cereal_yield,Cereal yield (kg per hectare),Agriculture,higher_is_better,Production
-irrig_agri_water_use_eff_usd_m3,SDG 6.4.1. Irrigated Agriculture Water Use Efficiency (US$/m3),Agriculture,higher_is_better,
-wasted_overweight_stunted,"Wasted, Overweight or Stunted",Agriculture,lower_is_better,
-population%_unable_to_afford_health_ diet,Percentage of the population unable to afford a healthy diet (percent),Agriculture,lower_is_better,Food and Nutrition
-jobs_indicators,Jobs indicator,Agriculture,higher_is_better,Jobs
-consecutive_dry_days,Number of Consecutive Dry Days,Climate change,lower_is_better,Adaptation
-days_heat_index_gt35c,Number of Days with Heat Index >35C,Climate change,lower_is_better,Adaptation
-total_ghg_emissions,Total greenhouse gas emissions,Climate change,lower_is_better,Mitigation
-ghg_excl_lulucf_per_capita_tco2e,Total greenhouse gas emissions excluding LULUCF per capita (t CO2e/capita),Climate change,lower_is_better,
-exposure_to_droughts,Exposure to Droughts,Climate change,lower_is_better,Adaptation
-flood_occurrence,Flood occurrence (WRI),Climate change,lower_is_better,Adaptation
-carbon_intensity_ghg_gdp,Carbon intensity (GHG per unit of GDP),Climate change,lower_is_better,Mitigation
-ocean_health_index,Ocean Health Global Index Scores,Environment,higher_is_better,Blue
-hazardous_air_exposure_pct,Percentage of people exposed to hazardous air quality,Environment,lower_is_better,Brown
-tree_cover_loss,Tree cover loss,Environment,lower_is_better,
-protected_land_water_area_share,Percentage of terrestrial and aquatic areas that are protected,Environment,higher_is_better,Green
-key_ecosystems_hectares,Hectares of key ecosystems (globally),Environment,higher_is_better,Green
-marine_protected_areas,Marine protected areas (% of territorial waters),Environment,higher_is_better,Blue
-deforestation_our_world_data,Deforestation,Environment,lower_is_better,Green
-forest_area,Forest area (% of land area),Environment,higher_is_better,Green
-civic_space_index,Civic Space Index,Social Development,higher_is_better,
-insecure_in_neighborhood_pct,Percentage of population who feels insecure living in their neighborhood,Social Development,lower_is_better,
-trust_most_people_pct,Percentage of population who think most people can be trusted,Social Development,higher_is_better,
-confidence_in_elections_pct,Percentage of population with confidence in elections,Social Development,higher_is_better,
-women_in_parliament_pct,Percentage of women in the parliament,Social Development,higher_is_better,
-hydropower_gen_excl_pumped,Electricity generation from hydropower (excl. pumped storage),Water,higher_is_better,
-water_stress_withdrawal_ratio,Level of water stress: freshwater withdrawal as a proportion of available freshwater resources,Water,lower_is_better,Water resources
-safely_managed_drinking_water_pct,People using safely managed drinking water services (% of population),Water,higher_is_better,WASH
-safely_managed_sanitation_pct,People using safely managed sanitation services (% of population),Water,higher_is_better,WASH
-SDG_Water,SDG 6.4.1. Water Use Efficiency (US$/m3),Water,higher_is_better,Water resources
-water_availability_per_capita,Availability of water resources per capita (m3 per capita per year),Water,higher_is_better,Water resources
-freshwater_resources%,Percentage of freshwater resources,Water,higher_is_better,
-wetlands_loss_score,Wetlands loss score,Water,lower_is_better,Water resources
+short_name,full_name,sector,direction,sub_category,label
+food_price_inflation,Food price inflation,Agriculture,lower_is_better,Food and Nutrition,Food price inflation
+ipc_phase3_plus_population,Population in Phase 3 food insecurity or above,Agriculture,lower_is_better,Food and Nutrition,Food insecurity
+agrifood_ghg_emissions_co2e,Greenhouse gas (GHG) emissions (CO2eq) (AR5) generated from agrifood systems,Agriculture,lower_is_better,,
+stunting_height_for_age_pct,Height-for-age <-2 SD (stunting),Agriculture,lower_is_better,Food and Nutrition,Stunting
+crops_and_livestock_products_rice,Crops and livestock products (Rice),Agriculture,higher_is_better,,
+crops_and_livestock_products_cereals,Crops and livestock products (Cereals n.e.c.),Agriculture,higher_is_better,,
+cereal_yield,Cereal yield (kg per hectare),Agriculture,higher_is_better,Production,Cereal yield
+irrig_agri_water_use_eff_usd_m3,SDG 6.4.1. Irrigated Agriculture Water Use Efficiency (US$/m3),Agriculture,higher_is_better,,
+wasted_overweight_stunted,"Wasted, Overweight or Stunted",Agriculture,lower_is_better,,
+population%_unable_to_afford_health_ diet,Percentage of the population unable to afford a healthy diet (percent),Agriculture,lower_is_better,Food and Nutrition,Population unable to afford a healthy diet
+jobs_indicators,Jobs indicator,Agriculture,higher_is_better,Jobs,
+afs_total_hat,Employment share in agriculture and food system (on-farm and off-farm),Agriculture,higher_is_better,Jobs,Employment share in AFS
+consecutive_dry_days,Number of Consecutive Dry Days,Climate change,lower_is_better,Adaptation,Number of Consecutive Dry Days
+days_heat_index_gt35c,Number of Days with Heat Index >35C,Climate change,lower_is_better,Adaptation,Number of Hot Days
+total_ghg_emissions,Total greenhouse gas emissions,Climate change,lower_is_better,Mitigation,Total GHG emissions
+ghg_excl_lulucf_per_capita_tco2e,Total greenhouse gas emissions excluding LULUCF per capita (t CO2e/capita),Climate change,lower_is_better,,
+exposure_to_droughts,Exposure to Droughts,Climate change,lower_is_better,Adaptation,Exposure to Droughts
+flood_occurrence,Flood occurrence (WRI),Climate change,lower_is_better,Adaptation,Flood occurrence (WRI)
+carbon_intensity_ghg_gdp,Carbon intensity (GHG per unit of GDP),Climate change,lower_is_better,Mitigation,
+co2_intensity,Carbon intensity,Climate change,lower_is_better,Mitigation,Carbon intensity
+ocean_health_index,Ocean Health Global Index Scores,Environment,higher_is_better,Blue,Ocean Health
+hazardous_air_exposure_pct,Percentage of people exposed to hazardous air quality,Environment,lower_is_better,Brown,Population exposed to hazardous air quality
+tree_cover_loss,Tree cover loss,Environment,lower_is_better,,
+protected_land_water_area_share,Percentage of terrestrial and aquatic areas that are protected,Environment,higher_is_better,Blue,Terrestrial and aquatic areas that are protected
+key_ecosystems_hectares,Hectares of key ecosystems (globally),Environment,higher_is_better,Green,Hectares of key ecosystems
+marine_protected_areas,Marine protected areas (% of territorial waters),Environment,higher_is_better,Blue,Marine protected areas
+deforestation_our_world_data,Deforestation,Environment,lower_is_better,Green,Deforestation (2000-2020)
+forest_area,Forest area (% of land area),Environment,higher_is_better,Green,Forest area
+civic_space_index,Civic Space Index,Social Development,higher_is_better,,
+insecure_in_neighborhood_pct,Percentage of population who feels insecure living in their neighborhood,Social Development,lower_is_better,,
+trust_most_people_pct,Percentage of population who think most people can be trusted,Social Development,higher_is_better,,
+confidence_in_elections_pct,Percentage of population with confidence in elections,Social Development,higher_is_better,,
+women_in_parliament_pct,Percentage of women in the parliament,Social Development,higher_is_better,,
+hydropower_gen_excl_pumped,Electricity generation from hydropower (excl. pumped storage),Water,higher_is_better,,
+water_stress_withdrawal_ratio,Level of water stress: freshwater withdrawal as a proportion of available freshwater resources,Water,lower_is_better,Water resources,Level of water stress
+safely_managed_drinking_water_pct,People using safely managed drinking water services (% of population),Water,higher_is_better,WASH,Safely managed drinking water services
+safely_managed_sanitation_pct,People using safely managed sanitation services (% of population),Water,higher_is_better,WASH,Safely managed sanitation services
+SDG_Water,SDG 6.4.1. Water Use Efficiency (US$/m3),Water,higher_is_better,Water resources,Water Use Efficiency
+water_availability_per_capita,Availability of water resources per capita (m3 per capita per year),Water,higher_is_better,Water resources,Availability of water resources
+freshwater_resources%,Percentage of freshwater resources,Water,higher_is_better,,
+wetlands_loss_score,Wetlands loss score,Water,lower_is_better,Water resources,Wetlands loss score

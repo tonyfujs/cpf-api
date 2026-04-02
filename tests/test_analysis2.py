@@ -41,6 +41,23 @@ def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
 # TestPreprocessDataV2Keys
 # ---------------------------------------------------------------------------
 
+class TestPreprocessDataV2Validation:
+
+    def test_unknown_indicator_raises(self, analysis_data, analysis_ref, indicator_metadata):
+        with pytest.raises(ValueError, match="Indicators not found in data"):
+            _run(
+                analysis_data, analysis_ref, indicator_metadata,
+                indicators=["nonexistent_indicator"],
+            )
+
+    def test_mixed_unknown_and_valid_raises(self, analysis_data, analysis_ref, indicator_metadata):
+        with pytest.raises(ValueError, match="Indicators not found in data"):
+            _run(
+                analysis_data, analysis_ref, indicator_metadata,
+                indicators=["cereal_yield", "nonexistent_indicator"],
+            )
+
+
 class TestPreprocessDataV2Keys:
     def test_returns_four_keys(self, analysis_data, analysis_ref, indicator_metadata):
         result = _run(analysis_data, analysis_ref, indicator_metadata)
@@ -64,8 +81,8 @@ class TestValuesOutput:
     def test_columns(self, analysis_data, analysis_ref, indicator_metadata):
         df = self._values(analysis_data, analysis_ref, indicator_metadata)
         expected_cols = {
-            "sector", "indicator_short", "indicator_full", "direction",
-            "country_best_year", "country_value",
+            "sector", "indicator_short", "indicator_full", "label",
+            "direction", "country_best_year", "country_value",
             "group_mean_income_group", "group_mean_region",
         }
         assert expected_cols == set(df.columns)
@@ -169,8 +186,8 @@ class TestDistanceOutput:
     def test_columns(self, analysis_data, analysis_ref, indicator_metadata):
         df = self._distance(analysis_data, analysis_ref, indicator_metadata)
         expected_cols = {
-            "sector", "indicator_short", "indicator_full", "direction",
-            "sub_category", "benchmark_type", "benchmark_score",
+            "sector", "indicator_short", "indicator_full", "label",
+            "direction", "sub_category", "benchmark_type", "benchmark_score",
         }
         assert expected_cols == set(df.columns)
 

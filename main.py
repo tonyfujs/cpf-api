@@ -43,7 +43,7 @@ app = FastAPI(
 EXCEL_PATH = (
     Path(__file__).parent
     / "inputs"
-    / "GRID_Master_Yemen_U3.xlsx"
+    / "GRID_Master_Planet.xlsx"
 )
 
 INDICATOR_SELECTION_PATH = Path(__file__).parent / "indicators.yaml"
@@ -140,11 +140,7 @@ def get_indicators():
     """
     selected = set(_indicators)
     records = [
-        {
-            "short_name": ind["short_name"],
-            "full_name": ind["full_name"],
-            "sub_category": ind["sub_category"],
-        }
+        ind
         for ind in INDICATOR_CATALOGUE
         if ind["short_name"] in selected
     ]

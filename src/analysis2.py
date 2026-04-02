@@ -133,6 +133,12 @@ def preprocess_data_v2(
     "percentile_rank_sector_mean", "distance".
     """
 
+    # ── Step 0: Validate indicators exist in data ─────────────────────────
+    available = set(data["indicator_short"].unique())
+    missing = set(indicators) - available
+    if missing:
+        raise ValueError(f"Indicators not found in data: {missing}")
+
     # ── Step 1: Classification ─────────────────────────────────────────────
     classification = get_country_classification(ref, country_code)
     region = classification["region"]
@@ -171,6 +177,7 @@ def preprocess_data_v2(
             "sector": meta["sector"],
             "indicator_short": ind,
             "indicator_full": meta["full_name"],
+            "label": meta.get("label"),
             "direction": meta["direction"],
             "country_best_year": country_best_year,
             "country_value": round(country_val, 6) if country_val is not None else None,
@@ -234,6 +241,7 @@ def preprocess_data_v2(
             "sector": meta["sector"],
             "indicator_short": ind,
             "indicator_full": meta["full_name"],
+            "label": meta.get("label"),
             "direction": meta["direction"],
             "sub_category": meta.get("sub_category"),
             "country_best_year": cby,
@@ -267,6 +275,7 @@ def preprocess_data_v2(
                 "sector": meta["sector"],
                 "indicator_short": ind,
                 "indicator_full": meta["full_name"],
+                "label": meta.get("label"),
                 "direction": meta["direction"],
                 "sub_category": meta.get("sub_category"),
                 "benchmark_type": bench_type,

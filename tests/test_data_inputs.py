@@ -14,6 +14,7 @@ from src.data_inputs import (
     INDICATOR_CATALOGUE,
     INDICATOR_DIRECTION,
     INDICATOR_FULLNAME,
+    INDICATOR_LABEL,
     INDICATOR_SECTOR,
     INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
@@ -21,6 +22,7 @@ from src.data_inputs import (
     VALID_BENCHMARK_TYPES,
     VALID_INCOME_GROUPS,
     VALID_REGIONS,
+    _INDICATOR_SHORT_CANONICAL,
     build_indicator_metadata,
     load_aggregation_exclusions,
     load_indicator_catalogue,
@@ -40,7 +42,7 @@ class TestIndicatorCatalogue:
         assert len(INDICATOR_CATALOGUE) > 0
 
     def test_every_indicator_has_required_keys(self):
-        required = {"short_name", "full_name", "sector", "direction"}
+        required = {"short_name", "full_name", "sector", "direction", "label"}
         for ind in INDICATOR_CATALOGUE:
             assert required.issubset(set(ind.keys())), f"Missing keys in {ind}"
 
@@ -78,6 +80,13 @@ class TestIndicatorCatalogue:
                 f"sub_category for {ind['short_name']} must be str or None, got {type(val)}"
             )
 
+    def test_label_is_string_or_none(self):
+        for ind in INDICATOR_CATALOGUE:
+            val = ind["label"]
+            assert val is None or isinstance(val, str), (
+                f"label for {ind['short_name']} must be str or None, got {type(val)}"
+            )
+
 
 # ===================================================================
 # Derived lookup dicts
@@ -108,6 +117,10 @@ class TestDerivedDicts:
     def test_indicator_subcategory_consistent(self):
         for ind in INDICATOR_CATALOGUE:
             assert INDICATOR_SUBCATEGORY[ind["short_name"]] == ind["sub_category"]
+
+    def test_indicator_label_consistent(self):
+        for ind in INDICATOR_CATALOGUE:
+            assert INDICATOR_LABEL[ind["short_name"]] == ind.get("label")
 
 
 # ===================================================================
@@ -220,26 +233,28 @@ class TestLoadIndicatorCatalogue:
     def test_loads_csv_and_returns_list_of_dicts(self, tmp_path):
         csv = tmp_path / "catalogue.csv"
         csv.write_text(
-            "short_name,full_name,sector,direction,sub_category\n"
-            "ind_a,Full A,Env,higher_is_better,\n"
-            "ind_b,Full B,Water,lower_is_better,Blue\n"
+            "short_name,full_name,sector,direction,sub_category,label\n"
+            "ind_a,Full A,Env,higher_is_better,,\n"
+            "ind_b,Full B,Water,lower_is_better,Blue,Short B\n"
         )
         result = load_indicator_catalogue(csv)
         assert len(result) == 2
         assert result[0]["short_name"] == "ind_a"
         assert result[0]["direction"] == "higher_is_better"
         assert result[0]["sub_category"] is None  # empty → None
+        assert result[0]["label"] is None  # empty → None
         assert result[1]["sub_category"] == "Blue"
+        assert result[1]["label"] == "Short B"
 
     def test_preserves_all_fields(self, tmp_path):
         csv = tmp_path / "catalogue.csv"
         csv.write_text(
-            "short_name,full_name,sector,direction,sub_category\n"
-            "cereal_yield,Cereal yield (kg per hectare),Agriculture,higher_is_better,Production\n"
+            "short_name,full_name,sector,direction,sub_category,label\n"
+            "cereal_yield,Cereal yield (kg per hectare),Agriculture,higher_is_better,Production,Cereal yield\n"
         )
         result = load_indicator_catalogue(csv)
         row = result[0]
-        assert set(row.keys()) == {"short_name", "full_name", "sector", "direction", "sub_category"}
+        assert set(row.keys()) == {"short_name", "full_name", "sector", "direction", "sub_category", "label"}
 
 
 # ===================================================================
@@ -252,10 +267,34 @@ class TestBuildIndicatorMetadata:
         result = build_indicator_metadata()
         assert isinstance(result, dict)
         assert "cereal_yield" in result
-        assert set(result["cereal_yield"].keys()) == {"direction", "sector", "full_name", "sub_category"}
+        assert set(result["cereal_yield"].keys()) == {"direction", "sector", "full_name", "sub_category", "label"}
 
     def test_consistent_with_catalogue(self):
         meta = build_indicator_metadata()
         assert len(meta) == len(INDICATOR_CATALOGUE)
         for ind in INDICATOR_CATALOGUE:
             assert meta[ind["short_name"]]["direction"] == ind["direction"]
+
+
+# ===================================================================
+# Indicator short name normalisation
+# ===================================================================
+
+class TestIndicatorShortCanonical:
+
+    def test_every_catalogue_indicator_has_canonical_entry(self):
+        for name in ALL_INDICATORS:
+            assert name.lower() in _INDICATOR_SHORT_CANONICAL
+
+    def test_canonical_maps_to_catalogue_name(self):
+        for name in ALL_INDICATORS:
+            assert _INDICATOR_SHORT_CANONICAL[name.lower()] == name
+
+    def test_mixed_case_forest_area(self):
+        assert _INDICATOR_SHORT_CANONICAL["forest_area"] == "forest_area"
+
+    def test_mixed_case_deforestation(self):
+        assert _INDICATOR_SHORT_CANONICAL["deforestation_our_world_data"] == "deforestation_our_world_data"
+
+    def test_unknown_key_not_present(self):
+        assert "nonexistent_indicator" not in _INDICATOR_SHORT_CANONICAL
