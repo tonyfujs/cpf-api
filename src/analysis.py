@@ -294,9 +294,9 @@ def _build_bar_chart_row(
     and then ranking that average against the full global distribution.
 
     Returns a dict suitable for DataFrame construction, or None if
-    country_year is None/YEAR_SENTINEL or no PR data exists for this indicator.
+    country_year is None or no PR data exists for this indicator.
     """
-    if country_year is None or country_year == YEAR_SENTINEL:
+    if country_year is None:
         return None
 
     pr_country_slice = pr_table_country[
@@ -319,10 +319,18 @@ def _build_bar_chart_row(
     # Attach group labels for averaging.
     # drop_duplicates(subset) ensures one row per country_code so the join
     # does not create Cartesian product rows when raw data has duplicates.
-    ind_year_data = data[
-        (data["indicator_short"] == indicator)
-        & (data["year"] == country_year)
-    ]
+    # When country_year is YEAR_SENTINEL, use all post-2010 data (matching
+    # the pool used by build_percentile_rank_table for this indicator).
+    if country_year == YEAR_SENTINEL:
+        ind_year_data = data[
+            (data["indicator_short"] == indicator)
+            & (data["year"] > MIN_YEAR_CUTOFF)
+        ]
+    else:
+        ind_year_data = data[
+            (data["indicator_short"] == indicator)
+            & (data["year"] == country_year)
+        ]
     pr_with_groups = pr_country_slice.set_index("country_code").join(
         ind_year_data[["country_code", "income_group", "region"]]
         .drop_duplicates(subset=["country_code"])

@@ -26,6 +26,8 @@ from src.data_inputs import (
     REGION_FULL_TO_ABBREV,
 )
 from src.utils import (
+    MIN_YEAR_CUTOFF,
+    YEAR_SENTINEL,
     build_percentile_rank_table,
     get_best_year_for_indicator,
     get_country_classification,
@@ -212,10 +214,18 @@ def preprocess_data_v2(
         else:
             country_pr = None
 
-        # Join PR table slice with group labels from raw data
-        ind_year_data = data[
-            (data["indicator_short"] == ind) & (data["year"] == cby)
-        ]
+        # Join PR table slice with group labels from raw data.
+        # When cby is YEAR_SENTINEL, use all post-2010 data (matching
+        # the pool used by build_percentile_rank_table for this indicator).
+        if cby == YEAR_SENTINEL:
+            ind_year_data = data[
+                (data["indicator_short"] == ind)
+                & (data["year"] > MIN_YEAR_CUTOFF)
+            ]
+        else:
+            ind_year_data = data[
+                (data["indicator_short"] == ind) & (data["year"] == cby)
+            ]
         pr_with_groups = ind_slice.set_index("country_code").join(
             ind_year_data[["country_code", "income_group", "region"]]
             .drop_duplicates(subset=["country_code"])

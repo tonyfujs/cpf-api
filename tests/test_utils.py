@@ -496,11 +496,25 @@ class TestBuildPercentileRankTable:
         result = build_percentile_rank_table(sample_data, best_years, directions)
         assert result.empty
 
-    def test_sentinel_year_skipped(self, sample_data):
+    def test_sentinel_year_uses_post_sentinel_averages(self, sample_data):
+        """YEAR_SENTINEL triggers per-country post-2010 averaging.
+
+        sample_data has cereal_yield in 2018 and 2015 (both >2010):
+            AAA: (10+8)/2 = 9,  BBB: (20+18)/2 = 19,  CCC: 30
+        Ranked higher_is_better: AAA=0.0, BBB=0.5, CCC=1.0
+        """
         best_years = {"cereal_yield": YEAR_SENTINEL}
         directions = {"cereal_yield": "higher_is_better"}
         result = build_percentile_rank_table(sample_data, best_years, directions)
-        assert result.empty
+        assert len(result) == 3
+        pr = result.set_index("country_code")["percentile_rank"]
+        assert pr["AAA"] == pytest.approx(0.0)
+        assert pr["BBB"] == pytest.approx(0.5)
+        assert pr["CCC"] == pytest.approx(1.0)
+        # Values are post-2010 averages
+        vals = result.set_index("country_code")["value"]
+        assert vals["AAA"] == pytest.approx(9.0)
+        assert vals["BBB"] == pytest.approx(19.0)
 
     def test_normal_year_processed(self, sample_data):
         best_years = {"cereal_yield": 2018}

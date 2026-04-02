@@ -357,7 +357,7 @@ def build_percentile_rank_table(
     records = []
 
     for indicator, year in best_years.items():
-        if year is None or year == YEAR_SENTINEL:
+        if year is None:
             continue
 
         if indicator not in indicator_directions:
@@ -368,10 +368,17 @@ def build_percentile_rank_table(
             )
         direction = indicator_directions.get(indicator, "higher_is_better")
 
-        ind_data = data[
-            (data["indicator_short"] == indicator) & (data["year"] == year)
-        ]
-        # One mean value per country for that year
+        if year == YEAR_SENTINEL:
+            # Post-2010 per-country averages (mirrors _resolve_country_window)
+            ind_data = data[
+                (data["indicator_short"] == indicator)
+                & (data["year"] > MIN_YEAR_CUTOFF)
+            ]
+        else:
+            ind_data = data[
+                (data["indicator_short"] == indicator) & (data["year"] == year)
+            ]
+        # One mean value per country (single year or post-2010 average)
         country_vals = ind_data.groupby("country_code")["value"].mean().dropna()
         if country_vals.empty:
             continue
