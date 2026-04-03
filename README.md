@@ -39,12 +39,34 @@ uvicorn main:app --reload
 
 # Deploy to Posit Connect
 
+The deploy commands read server URL and API key from your shell environment. Add them to your `~/.bash_profile` (suffixed `_INT` / `_EXT` for internal and external instances):
+
+```bash
+# Posit Connect — Internal
+export CONNECT_SERVER_INT="https://w0lxdrconn01.worldbank.org"
+export CONNECT_API_KEY_INT="<your-internal-api-key>"
+
+# Posit Connect — External
+export CONNECT_SERVER_EXT="https://w0lxdshyprd1c01.worldbank.org"
+export CONNECT_API_KEY_EXT="<your-external-api-key>"
 ```
+
+Then deploy to the target instance:
+
+```bash
 uv pip install rsconnect-python
 
+# Internal
 rsconnect deploy fastapi \
-  --server https://<your-connect-url> \
-  --api-key <your-api-key> \
+  --server "$CONNECT_SERVER_INT" \
+  --api-key "$CONNECT_API_KEY_INT" \
+  --entrypoint main:app \
+  .
+
+# External
+rsconnect deploy fastapi \
+  --server "$CONNECT_SERVER_EXT" \
+  --api-key "$CONNECT_API_KEY_EXT" \
   --entrypoint main:app \
   .
 ```
