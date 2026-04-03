@@ -61,11 +61,12 @@ Given a target country and a benchmark type (`income_group` or `region`), the AP
 
 | Endpoint | Description |
 |---|---|
-| `GET /get_data?country=<ISO3>&benchmark=<income_group\|region>` | Full analysis for one country. Returns four result sets (see below). |
-| `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`), filtered by `indicators.yaml`. |
+| `GET /get_data?country=<ISO3>&benchmark=<income_group\|region>` | v1 analysis for one country against a single benchmark type. Returns four result sets (see below). |
+| `GET /v2/get_data?country=<ISO3>` | v2 analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
+| `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`, `sub_category`), filtered by `indicators.yaml`. |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
 
-### `/get_data` output
+### `/get_data` output (v1)
 
 The endpoint returns a JSON object with four keys:
 
@@ -76,6 +77,17 @@ The endpoint returns a JSON object with four keys:
 | `bar_chart_sector_means` | Sector-level averages of the percentile ranks above, giving a bird's-eye view of relative performance by theme. Indicators listed in `aggregation_exclusions.yaml` are excluded from these means. |
 | `graphs` | A normalised **benchmarking score** (0–1) and a world **percentile rank** for each indicator, intended as the primary inputs for charting. |
 
+### `/v2/get_data` output (v2)
+
+The v2 endpoint takes only a country code (no benchmark selector) and computes comparisons against **both** income group and region in one response. It returns a JSON object with four keys:
+
+| Key | Description |
+|---|---|
+| `values` | The country's raw indicator value alongside mean raw values for both income group **and** region peers, at the country's best data year. Includes indicator `label` metadata. |
+| `percentile_rank` | The country's percentile rank plus group-mean percentile ranks for all four income groups and the country's region, at the country's best year. Includes `sub_category` and `label` fields. |
+| `percentile_rank_sector_mean` | Sub-category-weighted sector-level mean percentile ranks (0–100 scale). Includes `income_group` (3-letter code) and `country_relative_performance` classification (`beat_both`, `beat_region`, `beat_income_group`, or `beat_none`). |
+| `distance` | Benchmarking scores (0–1) for each indicator, computed for **both** `income_group` and `region` benchmark types (two rows per indicator). |
+
 Scores and ranks always account for indicator polarity: for "lower is better" indicators (e.g. GHG emissions), rankings are inverted so that a high score still means good performance.
 
 ## What happens under the hood
@@ -84,16 +96,17 @@ The calculations are a faithful Python re-implementation of the formula logic in
 
 ### `main.py` — FastAPI application
 
-Loads the Excel data and YAML configuration files once at startup. Exposes the three endpoints listed above and uses `_serialize()` to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.
+Loads the Excel data and YAML configuration files once at startup. Exposes the four endpoints listed above and uses `_serialize()` to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.
 
 ### `src/data_inputs.py` — I/O and catalogues
 
 All Excel I/O, YAML configuration loading, and static catalogue definitions:
 
-- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `ALL_INDICATORS`. Region and income-group mappings: `REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`, `VALID_BENCHMARK_TYPES`.
+- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions with `label` and `sub_category` fields), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `INDICATOR_SUBCATEGORY`, `INDICATOR_LABEL`, `ALL_INDICATORS`. Region and income-group mappings: `REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `INCOME_GROUP_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`, `VALID_BENCHMARK_TYPES`.
 - `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
 - `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
 - `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
+- `build_indicator_metadata()` — returns a `{short_name: {full_name, sector, direction, sub_category, label}}` dict for all catalogue indicators, used by the v2 endpoint.
 
 ### `src/utils.py` — pure formula functions
 
@@ -109,7 +122,7 @@ Ten stateless functions, each mirroring a specific Excel calculation. No file I/
 - `group_mean_percentile()` — averages percentile ranks across all countries sharing the same income group or region (mirrors `AVERAGEIF` over the rank matrix).
 - `get_country_classification()` — looks up a country's region and income group from the reference table (mirrors Excel's `INDEX/MATCH` on the *Ref* sheet).
 
-### `src/analysis.py` — orchestration
+### `src/analysis.py` — v1 orchestration
 
 The main entry point is `preprocess_data()`, which accepts a country code, benchmark type, and optional indicator selection / aggregation exclusions. It delegates to a set of focused internal helpers:
 
@@ -125,20 +138,44 @@ The main entry point is `preprocess_data()`, which accepts a country code, bench
 
 Data discovery helpers are also available: `get_available_countries()`, `get_available_indicators()`, `get_available_regions()`, `get_available_income_groups()`.
 
+### `src/analysis2.py` — v2 orchestration
+
+The v2 entry point is `preprocess_data_v2()`, which takes a country code and computes comparisons against **both** income group and region simultaneously (no benchmark selector needed). Internal helpers:
+
+| Function | Role |
+|---|---|
+| `_build_sector_means_v2()` | Sub-category-weighted sector means with `income_group` and `country_relative_performance` columns. |
+| `_to_df()` | Converts a list of row dicts to a sorted DataFrame. |
+
+### `src/utils2.py` — v2 helper functions
+
+Higher-level pure functions that compose primitives from `utils.py`:
+
+| Function | Role |
+|---|---|
+| `resolve_country_window()` | Extracts country value and comparison pool for one indicator/year. Handles single-year and post-2010 averaging. |
+| `build_global_percentile_rank_table()` | Thin wrapper around `build_percentile_rank_table` that pre-filters None/sentinel years. |
+| `compute_all_group_mean_percentiles()` | Mean PRs for all 4 income groups + the focal country's region in a single call. |
+| `classify_relative_performance()` | Compares country PR against region and income-group means → returns `"beat_both"`, `"beat_region"`, `"beat_income_group"`, or `"beat_none"`. |
+| `compute_benchmark_score()` | Computes benchmarking score from a pool DataFrame (wraps `compute_world_worst_corrected` + `benchmarking_score`). |
+
 ## Function call graph
 
 The diagram below shows how the modules and functions connect at request time. Edges labelled **× N** indicate calls that happen once per indicator in the selection.
+
+
 
 ```mermaid
 graph TD
     subgraph "main.py"
         EP1["GET /get_data"]
+        EP4["GET /v2/get_data"]
         EP2["GET /indicators"]
         EP3["GET /regions"]
         SER["_serialize()"]
     end
 
-    subgraph "analysis.py"
+    subgraph "analysis.py (v1)"
         PP["preprocess_data()"]
         VC["_validate_and_classify()"]
         RCW["_resolve_country_window()"]
@@ -147,6 +184,19 @@ graph TD
         BGR["_build_graphs_row()"]
         BSM["_build_sector_means()"]
         TDF["_to_df()"]
+    end
+
+    subgraph "analysis2.py (v2)"
+        PP2["preprocess_data_v2()"]
+        BSM2["_build_sector_means_v2()"]
+        TDF2["_to_df()"]
+    end
+
+    subgraph "utils2.py"
+        RCW2["resolve_country_window()"]
+        AGMP["compute_all_group_mean_percentiles()"]
+        CRP["classify_relative_performance()"]
+        CBS["compute_benchmark_score()"]
     end
 
     subgraph "utils.py"
@@ -164,6 +214,7 @@ graph TD
     subgraph "data_inputs.py"
         LIS["load_indicator_selection()"]
         LAE["load_aggregation_exclusions()"]
+        BIM["build_indicator_metadata()"]
         LD["load_data()"]
         LRD["load_raw_data()"]
         LCR["load_country_reference()"]
@@ -173,6 +224,8 @@ graph TD
 
     EP1 --> PP
     EP1 --> SER
+    EP4 --> PP2
+    EP4 --> SER
     EP2 --> CAT
     EP3 --> RA
 
@@ -195,12 +248,25 @@ graph TD
     PP --> BSM
     BSM --> TDF
 
+    PP2 --> GCC
+    PP2 -->|"× N"| GBY
+    PP2 -->|"× N"| RCW2
+    PP2 --> BPR
+    PP2 -->|"× N"| AGMP
+    PP2 --> BSM2
+    PP2 -->|"× N"| CBS
+    PP2 --> TDF2
+    BSM2 --> CRP
+    AGMP --> GMP
+    CBS --> CWW
+    CBS --> BS
+
     LD --> LRD
     LD --> LCR
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()` and `load_aggregation_exclusions()` to read the YAML configs.
+`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()`, `load_aggregation_exclusions()`, and `build_indicator_metadata()` to prepare YAML configs and indicator metadata for both v1 and v2 endpoints.
 
 ## Worked example
 
