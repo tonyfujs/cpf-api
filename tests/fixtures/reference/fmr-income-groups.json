@@ -1,0 +1,11 @@
+{
+  "Codelist": [
+    {
+      "id": "CL_REF_INCOME_LEVEL",
+      "items": [
+        {"id": "G1", "names": [{"locale": "en", "value": "Group One"}]},
+        {"id": "G2", "names": [{"locale": "en", "value": "Group Two"}]}
+      ]
+    }
+  ]
+}

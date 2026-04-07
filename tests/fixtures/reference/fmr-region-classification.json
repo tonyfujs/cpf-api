@@ -1,0 +1,28 @@
+{
+  "Hierarchy": [
+    {
+      "id": "H_WB_REGIONS",
+      "codes": [
+        {
+          "id": "WLD",
+          "codes": [
+            {
+              "id": "R1",
+              "codes": [
+                {"id": "AAA"},
+                {"id": "BBB"},
+                {"id": "CCC"}
+              ]
+            },
+            {
+              "id": "R2",
+              "codes": [
+                {"id": "BBB"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "Codelist": [
+    {
+      "id": "CL_REF_REGION",
+      "items": [
+        {"id": "R1", "names": [{"locale": "en", "value": "Region One"}]},
+        {"id": "R2", "names": [{"locale": "en", "value": "Region Two"}]}
+      ]
+    }
+  ]
+}

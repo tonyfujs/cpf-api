@@ -1,0 +1,21 @@
+{
+  "Hierarchy": [
+    {
+      "id": "H_WB_INCOME",
+      "codes": [
+        {
+          "id": "G1",
+          "codes": [
+            {"id": "AAA"}
+          ]
+        },
+        {
+          "id": "G2",
+          "codes": [
+            {"id": "BBB"}
+          ]
+        }
+      ]
+    }
+  ]
+}

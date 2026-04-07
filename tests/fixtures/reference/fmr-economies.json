@@ -1,0 +1,12 @@
+{
+  "Codelist": [
+    {
+      "id": "CL_REF_ECONOMY",
+      "items": [
+        {"id": "AAA", "names": [{"locale": "en", "value": "Alphaland"}]},
+        {"id": "BBB", "names": [{"locale": "en", "value": "Betania"}]},
+        {"id": "CCC", "names": [{"locale": "en", "value": "Gammastan"}]}
+      ]
+    }
+  ]
+}
