@@ -6,6 +6,10 @@ Local-only utilities for ad-hoc data validation and maintenance tasks.
 These helpers are intended to be run by hand from a Python shell or script
 on a developer machine. They are NOT imported by the FastAPI app and have
 no effect on the running API.
+
+Usage:
+from local_utils import check_code_validity
+bad = check_code_validity("inputs/GRID_Master_Planet.xlsx", "inputs/reference")
 """
 from __future__ import annotations
 
