@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.data_inputs import INCOME_GROUP_ABBREV
+from src.data_inputs import INCOME_GROUP_ABBREV, UNCLASSIFIED_INCOME_GROUP_CODE
 from src.utils import (
     MIN_YEAR_CUTOFF,
     YEAR_SENTINEL,
@@ -141,6 +141,9 @@ def compute_all_group_mean_percentiles(
     region           : full region name for the focal country
     region_abbrev    : abbreviation for the region column key
 
+    The "Not classified" income group (INX) is intentionally excluded — it is
+    not a meaningful peer set, so no ``mean_pr_INX`` key appears in the result.
+
     Returns
     -------
     dict like {"mean_pr_HIC": 0.45, ..., "mean_pr_R1": 0.58}. None for empty groups.
@@ -148,6 +151,8 @@ def compute_all_group_mean_percentiles(
     result = {}
 
     for abbrev, label in INCOME_GROUP_ABBREV.items():
+        if abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+            continue
         mean_pr = group_mean_percentile(
             all_values,
             group_labels_df["income_group"],

@@ -196,3 +196,86 @@ class TestDistanceOutput:
         for score in df["benchmark_score"]:
             if not pd.isna(score):
                 assert 0.0 <= score <= 1.0
+
+
+# ---------------------------------------------------------------------------
+# TestInxExclusion — INX must never be a peer group
+# ---------------------------------------------------------------------------
+
+class TestInxExclusion:
+    """
+    Rule A: INX is never emitted as a peer-group column (no mean_pr_INX).
+    Rule B: When the focal country's income group is INX, income-group
+            aggregates for that country are None.
+    """
+
+    def _run_inx(self, data, ref, indicator_metadata, country_code):
+        return preprocess_data_v2(
+            data=data,
+            ref=ref,
+            country_code=country_code,
+            indicators=_INDICATORS,
+            indicator_metadata=indicator_metadata,
+            aggregation_exclusions=set(),
+        )
+
+    # --- Rule A: no mean_pr_INX column anywhere ---
+
+    def test_percentile_rank_has_no_inx_column(
+        self, analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata,
+    ):
+        """Non-INX focal country, INX peer present in data. No mean_pr_INX column."""
+        result = self._run_inx(
+            analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata, "PER",
+        )
+        assert "mean_pr_INX" not in result["percentile_rank"].columns
+
+    def test_sector_mean_has_no_inx_column(
+        self, analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata,
+    ):
+        result = self._run_inx(
+            analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata, "PER",
+        )
+        assert "mean_pr_INX" not in result["percentile_rank_sector_mean"].columns
+
+    # --- Rule B: INX focal country → income-group aggregates are None ---
+
+    def test_inx_focal_values_group_mean_income_group_is_none(
+        self, analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata,
+    ):
+        result = self._run_inx(
+            analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata, "ETH",
+        )
+        df = result["values"]
+        for _, row in df.iterrows():
+            assert row["group_mean_income_group"] is None
+        # Region mean is unaffected
+        for _, row in df.iterrows():
+            assert row["group_mean_region"] is not None
+
+    def test_inx_focal_distance_income_group_score_is_none(
+        self, analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata,
+    ):
+        result = self._run_inx(
+            analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata, "ETH",
+        )
+        df = result["distance"]
+        ig_rows = df[df["benchmark_type"] == "income_group"]
+        assert not ig_rows.empty
+        # pandas coerces Python None to NaN in numeric columns; both serialize
+        # to JSON null via main._serialize, so use pd.isna at the DataFrame level.
+        for score in ig_rows["benchmark_score"]:
+            assert pd.isna(score)
+        # Region rows remain present (schema unchanged)
+        region_rows = df[df["benchmark_type"] == "region"]
+        assert len(region_rows) == len(_INDICATORS)
+
+    def test_inx_focal_distance_schema_uniform(
+        self, analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata,
+    ):
+        """Schema must be uniform: still 2 rows per indicator for an INX country."""
+        result = self._run_inx(
+            analysis_data_with_inx, analysis_ref_with_inx, indicator_metadata, "ETH",
+        )
+        df = result["distance"]
+        assert len(df) == len(_INDICATORS) * 2

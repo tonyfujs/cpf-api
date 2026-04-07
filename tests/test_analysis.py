@@ -167,6 +167,16 @@ class TestPreprocessDataStructure:
             }
             assert expected_cols.issubset(set(graphs.columns))
 
+    def test_bar_chart_has_no_inx_column(
+        self, analysis_data_with_inx, analysis_ref_with_inx,
+    ):
+        """INX must never be emitted as a peer-group column (Rule A)."""
+        result = preprocess_data(
+            analysis_data_with_inx, analysis_ref_with_inx, "PER", "income_group",
+        )
+        assert "mean_pr_INX" not in result["bar_chart"].columns
+        assert "mean_pr_INX" not in result["bar_chart_sector_means"].columns
+
 
 class TestPreprocessDataValidation:
     """Input validation and error handling."""

@@ -24,6 +24,7 @@ from src.data_inputs import (
     INCOME_GROUP_FULL_TO_ABBREV,
     INDICATOR_DIRECTION,
     REGION_FULL_TO_ABBREV,
+    UNCLASSIFIED_INCOME_GROUP_CODE,
 )
 from src.utils import (
     MIN_YEAR_CUTOFF,
@@ -78,7 +79,7 @@ def _build_sector_means_v2(
 
     pr_cols = [
         "mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC",
-        "mean_pr_LIC", "mean_pr_INX", f"mean_pr_{region_abbrev}", "country_pr",
+        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
     ]
 
     sector_rows: list[dict] = []
@@ -161,8 +162,11 @@ def preprocess_data_v2(
         )
         cache[ind] = (country_val, pool_df, country_best_year)
 
-        # Group mean for income_group
-        if not pool_df.empty:
+        # Group mean for income_group. INX (Not classified) is never used as
+        # a peer set, so when the focal country is INX the field is None.
+        if income_group_abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+            group_mean_ig = None
+        elif not pool_df.empty:
             ig_vals = pool_df.loc[pool_df["income_group"] == income_group, "value"].dropna()
             group_mean_ig = round(float(ig_vals.mean()), 6) if not ig_vals.empty else None
         else:
@@ -271,15 +275,18 @@ def preprocess_data_v2(
 
         for bench_type in ["income_group", "region"]:
             if bench_type == "income_group":
-                bench_col = "income_group"
-                bench_label = income_group
+                # INX (Not classified) is never used as a peer set: emit the
+                # row with score=None to keep the schema uniform across countries.
+                if income_group_abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+                    score = None
+                else:
+                    score = compute_benchmark_score(
+                        pool_df, country_val, "income_group", income_group, meta["direction"],
+                    )
             else:
-                bench_col = "region"
-                bench_label = region
-
-            score = compute_benchmark_score(
-                pool_df, country_val, bench_col, bench_label, meta["direction"],
-            )
+                score = compute_benchmark_score(
+                    pool_df, country_val, "region", region, meta["direction"],
+                )
 
             distance_rows.append({
                 "sector": meta["sector"],

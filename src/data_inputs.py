@@ -324,6 +324,11 @@ INCOME_GROUP_ABBREV: dict[str, str] = (
 VALID_REGIONS: list[str]       = list(REGION_ABBREV.values())
 VALID_INCOME_GROUPS: list[str] = list(INCOME_GROUP_ABBREV.values())
 
+# Code for the "Not classified" income group. Countries with this classification
+# remain valid focal countries, but this group is never used as a peer set in
+# aggregations (no mean_pr_INX column) nor as a benchmark target.
+UNCLASSIFIED_INCOME_GROUP_CODE = "INX"
+
 REGION_FULL_TO_ABBREV       = {v: k for k, v in REGION_ABBREV.items()}
 INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
 

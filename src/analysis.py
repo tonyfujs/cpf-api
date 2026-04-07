@@ -22,13 +22,14 @@ computed entirely from the 'Data' and 'Ref' sheets:
     "bar_chart"
         Replicates the 'Bar Chart_Global' tab.
         One row per indicator with the country's percentile rank and the mean
-        percentile rank for each income group (HIC/LMC/UMC/LIC/INX) and the
+        percentile rank for each income group (HIC/LMC/UMC/LIC) and the
         selected country's own region, computed at the global best year (year
-        with most country coverage).
+        with most country coverage).  The "Not classified" (INX) income group
+        is intentionally excluded.
 
         Columns: sector, indicator_short, indicator_full, global_best_year,
                  country_pr,
-                 mean_pr_HIC, mean_pr_LMC, mean_pr_UMC, mean_pr_LIC, mean_pr_INX,
+                 mean_pr_HIC, mean_pr_LMC, mean_pr_UMC, mean_pr_LIC,
                  mean_pr_<region_abbrev>  (e.g. mean_pr_LCN, mean_pr_EAP …)
 
         Also returned under key "bar_chart_sector_means":
@@ -63,6 +64,7 @@ from src.data_inputs import (
     INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
     REGION_FULL_TO_ABBREV,
+    UNCLASSIFIED_INCOME_GROUP_CODE,
     VALID_BENCHMARK_TYPES,
 )
 from src.utils import (
@@ -340,8 +342,11 @@ def _build_bar_chart_row(
 
     # Mean PR per income group (0–1 scale):
     # average raw values within group → rank that average against full distribution.
+    # INX (Not classified) is excluded — it is not a meaningful peer set.
     group_pr_cols = {}
     for abbrev, label in INCOME_GROUP_ABBREV.items():
+        if abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+            continue
         mean_pr = group_mean_percentile(
             pr_with_groups["value"],
             pr_with_groups["income_group"],
@@ -469,7 +474,7 @@ def _build_sector_means(
 
     bar_pr_cols = [
         "mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC",
-        "mean_pr_LIC", "mean_pr_INX", f"mean_pr_{region_abbrev}", "country_pr",
+        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
     ]
     sector_mean_rows = []
 

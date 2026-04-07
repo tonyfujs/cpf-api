@@ -117,17 +117,41 @@ class TestComputeAllGroupMeanPercentiles:
         result = compute_all_group_mean_percentiles(
             all_values, group_labels_df, "higher_is_better", "Region1", "R1"
         )
-        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_INX", "mean_pr_R1"}
+        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_R1"}
         assert set(result.keys()) == expected_keys
+        assert "mean_pr_INX" not in result
 
     def test_missing_group_returns_none(self):
         all_values, group_labels_df = self._make_inputs()
         result = compute_all_group_mean_percentiles(
             all_values, group_labels_df, "higher_is_better", "Region1", "R1"
         )
-        # No UMC, LMC, or INX countries in fixture
+        # No UMC or LMC countries in fixture
         assert result["mean_pr_UMC"] is None
         assert result["mean_pr_LMC"] is None
+
+    def test_inx_excluded_even_when_present_in_data(self):
+        """INX countries in the pool must not produce a mean_pr_INX key."""
+        all_values = pd.Series(
+            [10.0, 20.0, 30.0, 40.0, 50.0], index=["A", "B", "C", "D", "E"]
+        )
+        group_labels_df = pd.DataFrame(
+            {
+                "income_group": [
+                    "High income", "High income", "Low income",
+                    "Not classified", "Not classified",
+                ],
+                "region": ["Region1"] * 5,
+            },
+            index=["A", "B", "C", "D", "E"],
+        )
+        result = compute_all_group_mean_percentiles(
+            all_values, group_labels_df, "higher_is_better", "Region1", "R1"
+        )
+        assert "mean_pr_INX" not in result
+        # Other groups still compute normally
+        assert result["mean_pr_HIC"] is not None
+        assert result["mean_pr_LIC"] is not None
 
     def test_higher_is_better_ranking(self):
         # values [10, 20, 30, 40], HIC = [A=10, B=20] → mean=15

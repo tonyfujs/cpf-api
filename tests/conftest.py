@@ -117,6 +117,65 @@ def analysis_ref():
     ])
 
 
+@pytest.fixture(scope="module")
+def analysis_data_with_inx():
+    """
+    Same shape as analysis_data but includes Ethiopia (ETH), which is classified
+    as 'Not classified' (INX). Used to verify that INX is excluded from peer-group
+    aggregations and that INX focal countries get None for income-group outputs.
+    """
+    rows = [
+        # cereal_yield (Agriculture, higher_is_better)
+        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+         "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+         "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
+        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+         "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
+        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+         "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
+        ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
+         "ETH", "Ethiopia", 2018, 2500.0, "Sub-Saharan Africa", "Not classified"),
+        # water_stress_withdrawal_ratio (Water, lower_is_better)
+        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "water_stress_withdrawal_ratio",
+         "PER", "Peru", 2019, 1.5, "Latin America & Caribbean", "Upper middle income"),
+        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "water_stress_withdrawal_ratio",
+         "KEN", "Kenya", 2019, 8.0, "Sub-Saharan Africa", "Low income"),
+        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "water_stress_withdrawal_ratio",
+         "COL", "Colombia", 2019, 1.0, "Latin America & Caribbean", "Upper middle income"),
+        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "water_stress_withdrawal_ratio",
+         "TZA", "Tanzania", 2019, 6.0, "Sub-Saharan Africa", "Low income"),
+        ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+         "water_stress_withdrawal_ratio",
+         "ETH", "Ethiopia", 2019, 4.0, "Sub-Saharan Africa", "Not classified"),
+    ]
+    return pd.DataFrame(rows, columns=[
+        "sector", "indicator", "indicator_short", "country_code",
+        "country", "year", "value", "region", "income_group",
+    ])
+
+
+@pytest.fixture(scope="module")
+def analysis_ref_with_inx():
+    """Reference table including ETH (Ethiopia) as an INX-classified country."""
+    return pd.DataFrame([
+        {"country_code": "PER", "country_name": "Peru",
+         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+        {"country_code": "KEN", "country_name": "Kenya",
+         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+        {"country_code": "COL", "country_name": "Colombia",
+         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+        {"country_code": "TZA", "country_name": "Tanzania",
+         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+        {"country_code": "ETH", "country_name": "Ethiopia",
+         "region": "Sub-Saharan Africa", "income_group": "Not classified"},
+    ])
+
+
 @pytest.fixture
 def indicator_metadata():
     """
