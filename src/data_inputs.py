@@ -223,6 +223,54 @@ def _derive_top_level_region_codes(region_class_pairs: pd.DataFrame) -> set[str]
     return top_level
 
 
+def _parse_economies() -> pd.DataFrame:
+    """country_code, country_name from CL_REF_ECONOMY."""
+    df = _parse_codelist_items(_load_json("fmr-economies.json"))
+    return df.rename(columns={"id": "country_code", "name": "country_name"})
+
+
+def _parse_regions() -> pd.DataFrame:
+    """region_code, region from CL_REF_REGION."""
+    df = _parse_codelist_items(_load_json("fmr-regions.json"))
+    return df.rename(columns={"id": "region_code", "name": "region"})
+
+
+def _parse_income_groups() -> pd.DataFrame:
+    """income_group_code, income_group from CL_REF_INCOME_LEVEL."""
+    df = _parse_codelist_items(_load_json("fmr-income-groups.json"))
+    return df.rename(columns={"id": "income_group_code", "name": "income_group"})
+
+
+def _parse_region_classification() -> pd.DataFrame:
+    """
+    country_code, region_code from H_WB_REGIONS.
+
+    Filtered to top-level regions only — sub-regions like AFE/AFW are
+    dropped so each country appears under exactly one region.
+    """
+    pairs = _parse_hierarchy_pairs(
+        _load_json("fmr-region-classification.json"),
+        root="WLD",
+    )
+    pairs = pairs.rename(columns={"parent_code": "region_code", "child_code": "country_code"})
+    top_level = _derive_top_level_region_codes(pairs)
+    return (
+        pairs[pairs["region_code"].isin(top_level)]
+        [["country_code", "region_code"]]
+        .reset_index(drop=True)
+    )
+
+
+def _parse_income_classification() -> pd.DataFrame:
+    """country_code, income_group_code from H_WB_INCOME."""
+    pairs = _parse_hierarchy_pairs(_load_json("fmr-income-classification.json"))
+    return (
+        pairs.rename(columns={"parent_code": "income_group_code", "child_code": "country_code"})
+        [["country_code", "income_group_code"]]
+        .reset_index(drop=True)
+    )
+
+
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     """

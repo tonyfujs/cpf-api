@@ -405,3 +405,57 @@ def test_derive_top_level_region_codes_no_overlap():
         {"region_code": "R2", "country_code": "BBB"},
     ])
     assert _derive_top_level_region_codes(pairs) == {"R1", "R2"}
+
+
+# ===================================================================
+# Per-file parser wrappers
+# ===================================================================
+
+import pytest
+from src.data_inputs import (
+    _parse_economies,
+    _parse_regions,
+    _parse_region_classification,
+    _parse_income_groups,
+    _parse_income_classification,
+)
+
+
+@pytest.fixture
+def use_fixture_reference_dir(monkeypatch):
+    from src import data_inputs
+    monkeypatch.setattr(data_inputs, "REFERENCE_DIR", FIXTURE_DIR)
+
+
+def test_parse_economies(use_fixture_reference_dir):
+    df = _parse_economies()
+    assert list(df.columns) == ["country_code", "country_name"]
+    assert set(df["country_code"]) == {"AAA", "BBB", "CCC"}
+    assert df.set_index("country_code").loc["AAA", "country_name"] == "Alphaland"
+
+
+def test_parse_regions(use_fixture_reference_dir):
+    df = _parse_regions()
+    assert list(df.columns) == ["region_code", "region"]
+    assert df.set_index("region_code").loc["R1", "region"] == "Region One"
+
+
+def test_parse_region_classification_filters_to_top_level(use_fixture_reference_dir):
+    """R2 is a sub-region of R1 in the fixture and must be excluded."""
+    df = _parse_region_classification()
+    assert list(df.columns) == ["country_code", "region_code"]
+    assert set(df["region_code"].unique()) == {"R1"}
+    assert sorted(df["country_code"]) == ["AAA", "BBB", "CCC"]
+
+
+def test_parse_income_groups(use_fixture_reference_dir):
+    df = _parse_income_groups()
+    assert list(df.columns) == ["income_group_code", "income_group"]
+    assert set(df["income_group_code"]) == {"G1", "G2"}
+
+
+def test_parse_income_classification(use_fixture_reference_dir):
+    df = _parse_income_classification()
+    assert list(df.columns) == ["country_code", "income_group_code"]
+    assert df.set_index("country_code").loc["AAA", "income_group_code"] == "G1"
+    assert "CCC" not in set(df["country_code"])  # absent in fixture
