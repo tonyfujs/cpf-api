@@ -381,3 +381,27 @@ def test_parse_hierarchy_pairs_without_root():
     assert sorted(df.itertuples(index=False, name=None)) == [
         ("G1", "AAA"), ("G2", "BBB"), ("G2", "CCC"),
     ]
+
+
+from src.data_inputs import _derive_top_level_region_codes
+
+
+def test_derive_top_level_region_codes_strict_subset_excluded():
+    """R2 is a strict subset of R1, so only R1 (and disjoint R3) are top-level."""
+    pairs = pd.DataFrame([
+        {"region_code": "R1", "country_code": "AAA"},
+        {"region_code": "R1", "country_code": "BBB"},
+        {"region_code": "R1", "country_code": "CCC"},
+        {"region_code": "R2", "country_code": "BBB"},  # ⊂ R1
+        {"region_code": "R3", "country_code": "DDD"},  # disjoint
+    ])
+    assert _derive_top_level_region_codes(pairs) == {"R1", "R3"}
+
+
+def test_derive_top_level_region_codes_no_overlap():
+    """All regions disjoint → all are top-level."""
+    pairs = pd.DataFrame([
+        {"region_code": "R1", "country_code": "AAA"},
+        {"region_code": "R2", "country_code": "BBB"},
+    ])
+    assert _derive_top_level_region_codes(pairs) == {"R1", "R2"}

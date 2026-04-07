@@ -202,6 +202,27 @@ def _parse_hierarchy_pairs(payload: dict, root: str | None = None) -> pd.DataFra
     return pd.DataFrame(rows, columns=["parent_code", "child_code"])
 
 
+def _derive_top_level_region_codes(region_class_pairs: pd.DataFrame) -> set[str]:
+    """
+    A region is "top-level" iff no other region's country set is a strict
+    superset of its own.
+
+    For the WB region hierarchy this yields {EAS, ECS, LCN, MEA, NAC, SAS, SSF}
+    automatically — AFE and AFW are strict subsets of SSF, all other regions
+    are pairwise disjoint.
+    """
+    by_region = region_class_pairs.groupby("region_code")["country_code"].apply(set)
+    top_level = set()
+    for code, countries in by_region.items():
+        is_subsumed = any(
+            other_code != code and countries < other_countries
+            for other_code, other_countries in by_region.items()
+        )
+        if not is_subsumed:
+            top_level.add(code)
+    return top_level
+
+
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     """
