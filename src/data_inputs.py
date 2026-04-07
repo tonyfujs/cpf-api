@@ -21,7 +21,7 @@ VALID_REGIONS        : list of valid region strings
 VALID_INCOME_GROUPS  : list of valid income-group strings
 VALID_BENCHMARK_TYPES: ["region", "income_group"]
 
-INCOME_GROUP_ABBREV  : {abbrev: full_name}  e.g. {"UMI": "Upper middle income"}
+INCOME_GROUP_ABBREV  : {abbrev: full_name}  e.g. {"UMC": "Upper middle income"}
 REGION_ABBREV        : {abbrev: full_name}  e.g. {"LCN": "Latin America & Caribbean"}
 
 load_raw_data(filepath)         → tidy DataFrame from 'Data' sheet
@@ -90,51 +90,7 @@ ALL_INDICATORS        = _df["short_name"].tolist()
 # Classification reference values
 # ---------------------------------------------------------------------------
 
-VALID_REGIONS = [
-    "East Asia & Pacific",
-    "Europe & Central Asia",
-    "Latin America & Caribbean",
-    "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
-    "North America",
-    "South Asia",
-    "Sub-Saharan Africa",
-    "Sub-Saharan Africa (excluding high income)",
-]
-
-VALID_INCOME_GROUPS = [
-    "High income",
-    "Low income",
-    "Lower middle income",
-    "Upper middle income",
-]
-
 VALID_BENCHMARK_TYPES = ["region", "income_group"]
-
-# Abbreviations used as column headers in Bar Chart_Global sheet
-INCOME_GROUP_ABBREV = {
-    "HIC": "High income",
-    "LMI": "Lower middle income",
-    "UMI": "Upper middle income",
-    "LIC": "Low income",
-}
-
-# World Bank region abbreviations used as column headers in Bar Chart_Global sheet
-REGION_ABBREV = {
-    "EAS": "East Asia & Pacific",
-    "ECS": "Europe & Central Asia",
-    "LCN": "Latin America & Caribbean",
-    "MEA": "Middle East, North Africa, Afghanistan & Pakistan (excluding high income)",
-    "NAC": "North America",
-    "SAS": "South Asia",
-    "SSF": "Sub-Saharan Africa",
-    "SSA": "Sub-Saharan Africa (excluding high income)",
-}
-
-# Reverse lookup: full region name → abbreviation
-REGION_FULL_TO_ABBREV = {v: k for k, v in REGION_ABBREV.items()}
-
-# Reverse lookup: full income group name → abbreviation
-INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
 
 # Case-insensitive mapping from Excel indicator_short → canonical catalogue name
 _INDICATOR_SHORT_CANONICAL = {name.lower(): name for name in ALL_INDICATORS}
@@ -339,6 +295,38 @@ def load_country_reference() -> pd.DataFrame:
          "region_code", "region",
          "income_group_code", "income_group"]
     ].reset_index(drop=True)
+
+# ---------------------------------------------------------------------------
+# Derived region & income-group constants
+# ---------------------------------------------------------------------------
+# These were previously hardcoded. They are now derived once at import time
+# from the JSON-sourced country reference dataframe so that the JSON files in
+# inputs/reference/ remain the single source of truth.
+
+_REF_DF = load_country_reference()
+
+REGION_ABBREV: dict[str, str] = (
+    _REF_DF[["region_code", "region"]]
+    .drop_duplicates()
+    .sort_values("region_code")
+    .set_index("region_code")["region"]
+    .to_dict()
+)
+
+INCOME_GROUP_ABBREV: dict[str, str] = (
+    _REF_DF[["income_group_code", "income_group"]]
+    .drop_duplicates()
+    .sort_values("income_group_code")
+    .set_index("income_group_code")["income_group"]
+    .to_dict()
+)
+
+VALID_REGIONS: list[str]       = list(REGION_ABBREV.values())
+VALID_INCOME_GROUPS: list[str] = list(INCOME_GROUP_ABBREV.values())
+
+REGION_FULL_TO_ABBREV       = {v: k for k, v in REGION_ABBREV.items()}
+INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
+
 
 # Indicator selection loader (from YAML)
 def load_indicator_selection(filepath: str | Path) -> list[str]:
