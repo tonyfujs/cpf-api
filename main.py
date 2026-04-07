@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from src.data_inputs import (
     VALID_BENCHMARK_TYPES,
     INDICATOR_CATALOGUE,
+    INCOME_GROUP_ABBREV,
     REGION_ABBREV,
     build_indicator_metadata,
     load_aggregation_exclusions,
@@ -156,6 +157,19 @@ def get_regions():
     records = [
         {"region_id": abbrev, "region_name": name}
         for abbrev, name in REGION_ABBREV.items()
+    ]
+    return JSONResponse(content=records)
+
+
+@app.get("/income_groups", response_class=JSONResponse)
+def get_income_groups():
+    """
+    Return the income group abbreviation table as a list of records with
+    ``income_group_id`` and ``income_group_name`` columns (ingestible as a DataFrame).
+    """
+    records = [
+        {"income_group_id": abbrev, "income_group_name": name}
+        for abbrev, name in INCOME_GROUP_ABBREV.items()
     ]
     return JSONResponse(content=records)
 
