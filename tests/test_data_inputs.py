@@ -130,10 +130,10 @@ class TestDerivedDicts:
 class TestClassificationConstants:
 
     def test_valid_regions_count(self):
-        assert len(VALID_REGIONS) == 8
+        assert len(VALID_REGIONS) == 7
 
     def test_valid_income_groups_count(self):
-        assert len(VALID_INCOME_GROUPS) == 4
+        assert len(VALID_INCOME_GROUPS) == 5
 
     def test_valid_benchmark_types(self):
         assert set(VALID_BENCHMARK_TYPES) == {"region", "income_group"}
