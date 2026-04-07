@@ -170,6 +170,38 @@ def _parse_codelist_items(payload: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["id", "name"])
 
 
+def _parse_hierarchy_pairs(payload: dict, root: str | None = None) -> pd.DataFrame:
+    """
+    Generic SDMX Hierarchy parser.
+
+    Yields (parent_code, child_code) pairs from a WB SDMX Hierarchy payload.
+
+    If `root` is given, the function first descends into the matching root
+    node (e.g. "WLD") and treats its children as the parent codes — used for
+    the region hierarchy where countries sit two levels below the top.
+
+    If `root` is None, the top-level codes are treated as parents and their
+    immediate children as child codes — used for the income hierarchy where
+    countries sit one level below the top.
+
+    Returns a DataFrame with columns: parent_code, child_code.
+    """
+    top_codes = payload["Hierarchy"][0]["codes"]
+
+    if root is not None:
+        root_node = next(c for c in top_codes if c["id"] == root)
+        parents = root_node.get("codes", [])
+    else:
+        parents = top_codes
+
+    rows = []
+    for parent in parents:
+        for child in parent.get("codes", []):
+            rows.append({"parent_code": parent["id"], "child_code": child["id"]})
+
+    return pd.DataFrame(rows, columns=["parent_code", "child_code"])
+
+
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     """

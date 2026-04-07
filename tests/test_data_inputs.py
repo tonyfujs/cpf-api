@@ -336,3 +336,48 @@ def test_parse_codelist_items_extracts_id_and_english_name():
     assert len(df) == 2
     assert df.iloc[0].to_dict() == {"id": "X", "name": "X-name"}
     assert df.iloc[1].to_dict() == {"id": "Y", "name": "Y-name"}
+
+
+from src.data_inputs import _parse_hierarchy_pairs
+
+
+def test_parse_hierarchy_pairs_with_root():
+    """Region hierarchy: WLD root → regions → countries (two levels deep)."""
+    payload = {
+        "Hierarchy": [
+            {
+                "codes": [
+                    {
+                        "id": "WLD",
+                        "codes": [
+                            {"id": "R1", "codes": [{"id": "AAA"}, {"id": "BBB"}]},
+                            {"id": "R2", "codes": [{"id": "CCC"}]},
+                        ],
+                    }
+                ]
+            }
+        ]
+    }
+    df = _parse_hierarchy_pairs(payload, root="WLD")
+    assert list(df.columns) == ["parent_code", "child_code"]
+    assert sorted(df.itertuples(index=False, name=None)) == [
+        ("R1", "AAA"), ("R1", "BBB"), ("R2", "CCC"),
+    ]
+
+
+def test_parse_hierarchy_pairs_without_root():
+    """Income hierarchy: top-level codes → countries (one level deep)."""
+    payload = {
+        "Hierarchy": [
+            {
+                "codes": [
+                    {"id": "G1", "codes": [{"id": "AAA"}]},
+                    {"id": "G2", "codes": [{"id": "BBB"}, {"id": "CCC"}]},
+                ]
+            }
+        ]
+    }
+    df = _parse_hierarchy_pairs(payload)
+    assert sorted(df.itertuples(index=False, name=None)) == [
+        ("G1", "AAA"), ("G2", "BBB"), ("G2", "CCC"),
+    ]
