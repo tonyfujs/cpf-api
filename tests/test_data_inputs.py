@@ -298,3 +298,41 @@ class TestIndicatorShortCanonical:
 
     def test_unknown_key_not_present(self):
         assert "nonexistent_indicator" not in _INDICATOR_SHORT_CANONICAL
+
+
+# ===================================================================
+# JSON reference loaders
+# ===================================================================
+
+from pathlib import Path
+from src.data_inputs import _parse_codelist_items
+
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "reference"
+
+
+def test_load_json_reads_fixture(monkeypatch):
+    from src import data_inputs
+    monkeypatch.setattr(data_inputs, "REFERENCE_DIR", FIXTURE_DIR)
+    payload = data_inputs._load_json("fmr-economies.json")
+    assert payload["Codelist"][0]["id"] == "CL_REF_ECONOMY"
+
+
+def test_parse_codelist_items_extracts_id_and_english_name():
+    payload = {
+        "Codelist": [
+            {
+                "items": [
+                    {"id": "X", "names": [{"locale": "en", "value": "X-name"}]},
+                    {"id": "Y", "names": [
+                        {"locale": "fr", "value": "Y-fr"},
+                        {"locale": "en", "value": "Y-name"},
+                    ]},
+                ]
+            }
+        ]
+    }
+    df = _parse_codelist_items(payload)
+    assert list(df.columns) == ["id", "name"]
+    assert len(df) == 2
+    assert df.iloc[0].to_dict() == {"id": "X", "name": "X-name"}
+    assert df.iloc[1].to_dict() == {"id": "Y", "name": "Y-name"}

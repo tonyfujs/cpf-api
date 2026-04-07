@@ -30,6 +30,7 @@ load_data(filepath)             → dict{"data": ..., "ref": ...}
 """
 
 import csv
+import json
 
 import pandas as pd
 from pathlib import Path
@@ -43,6 +44,7 @@ import yaml
 # direction = "higher_is_better" → standard PERCENTRANK.INC
 
 CATALOGUE_PATH = Path(__file__).parent.parent / "inputs" / "indicator_catalogue.csv"
+REFERENCE_DIR  = Path(__file__).parent.parent / "inputs" / "reference"
 
 
 def load_indicator_catalogue(filepath: str | Path = CATALOGUE_PATH) -> list[dict]:
@@ -136,6 +138,36 @@ INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
 
 # Case-insensitive mapping from Excel indicator_short → canonical catalogue name
 _INDICATOR_SHORT_CANONICAL = {name.lower(): name for name in ALL_INDICATORS}
+
+
+# ---------------------------------------------------------------------------
+# JSON reference loaders (WB SDMX FMR API responses)
+# ---------------------------------------------------------------------------
+
+def _load_json(filename: str) -> dict:
+    """Read a JSON file from REFERENCE_DIR and return the parsed dict."""
+    with open(REFERENCE_DIR / filename, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _parse_codelist_items(payload: dict) -> pd.DataFrame:
+    """
+    Generic SDMX Codelist parser.
+
+    Walks payload["Codelist"][0]["items"] and extracts each item's id and
+    its English name (from names[*] where locale == "en").
+
+    Returns a DataFrame with columns: id, name.
+    """
+    items = payload["Codelist"][0]["items"]
+    rows = []
+    for item in items:
+        en_name = next(
+            (n["value"] for n in item.get("names", []) if n.get("locale") == "en"),
+            None,
+        )
+        rows.append({"id": item["id"], "name": en_name})
+    return pd.DataFrame(rows, columns=["id", "name"])
 
 
 # Data sheet loader
