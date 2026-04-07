@@ -16,10 +16,11 @@ inputs/
 
 src/
   data_inputs.py   # Layer 1 – I/O: load Excel sheets into DataFrames
-  utils.py         # Layer 2 – Pure functions: formula reimplementations
-  analysis.py      # Layer 3 – Orchestration: runs full analysis for one country
+  utils.py         # Layer 2 – Pure functions: shared formula reimplementations
+  utils2.py        # Layer 2 – Pure functions: v2-specific helpers
+  analysis2.py     # Layer 3 – Orchestration: runs full v2 analysis for one country
 
-main.py            # FastAPI app: thin HTTP wrapper around analysis.preprocess_data()
+main.py            # FastAPI app: thin HTTP wrapper around analysis2.preprocess_data_v2()
 ```
 
 ### Layer responsibilities
@@ -29,24 +30,31 @@ main.py            # FastAPI app: thin HTTP wrapper around analysis.preprocess_d
 - `load_raw_data(filepath)` → tidy DataFrame of observations
 - `load_country_reference(filepath)` → country classification reference
 - `load_data(filepath)` → convenience dict `{"data": ..., "ref": ...}`
+- `build_indicator_metadata()` → `{short_name: {direction, sector, full_name, sub_category, label}}`
 
 **`src/utils.py`** – pure functions with no I/O, each replicating an Excel formula or pattern:
-- Best-year selection (`get_best_year_for_indicator`, `get_global_best_year`)
+- Best-year selection (`get_best_year_for_indicator`)
 - Percentile rank (`percentile_rank_inc`, `directional_percentile_rank`)
 - Benchmarking score (`benchmarking_score`, `compute_world_worst_corrected`)
 - Group aggregations (`group_mean_percentile`, `build_percentile_rank_table`)
 - Reference lookups (`get_country_classification`)
 
-**`src/analysis.py`** – single orchestration entry point:
-- `preprocess_data(data, ref, country_code, benchmark)` → dict of 4 DataFrames
-  - `"tables"` – raw country value vs benchmark group mean (replicates *Tables* tab)
-  - `"bar_chart"` – global percentile ranks at global best year (replicates *Bar Chart_Global* tab)
-  - `"bar_chart_sector_means"` – sector-level mean percentile ranks
-  - `"graphs"` – benchmarking score + world percentile rank (replicates *Data for Graphs (R)* tab)
+**`src/utils2.py`** – v2-specific pure helpers:
+- `resolve_country_window` (country best-year resolution)
+- `compute_all_group_mean_percentiles` (mean PRs across all income groups + focal region)
+- `compute_benchmark_score` (end-to-end score given country + group members)
+- `classify_relative_performance`
+
+**`src/analysis2.py`** – single orchestration entry point:
+- `preprocess_data_v2(data, ref, country_code, indicators, indicator_metadata, aggregation_exclusions)` → dict of 4 DataFrames
+  - `"values"` – country value + group means at country best year
+  - `"percentile_rank"` – global PR + group-mean PRs at country best year
+  - `"percentile_rank_sector_mean"` – sub-category-weighted sector means of PR columns (0-100)
+  - `"distance"` – benchmarking scores (income_group + region)
 
 **`main.py`** – FastAPI app:
 - Loads Excel once at startup into module-level `_data` / `_ref`
-- Single endpoint: `GET /get_data?country=<ISO3>&benchmark=<income_group|region>`
+- Single endpoint: `GET /get_data?country=<ISO3>`
 - `_serialize()` helper converts numpy/pandas types to JSON-safe Python types
 
 ## Development Setup
@@ -81,7 +89,7 @@ Swagger UI is available at http://127.0.0.1:8000/docs once the server is running
 
 1. Update `INDICATOR_CATALOGUE` in `src/data_inputs.py` with the new indicator's `short_name`, `full_name`, `sector`, and `direction`.
 2. Ensure the Excel data sheet includes a matching row for the indicator.
-3. No changes to `utils.py` or `analysis.py` are needed unless the formula logic differs from existing indicators.
+3. No changes to `utils.py`, `utils2.py`, or `analysis2.py` are needed unless the formula logic differs from existing indicators.
 
 ## Deployment
 
@@ -253,26 +261,19 @@ def test_benchmarking_score_nan_on_missing():
 | `benchmarking_score` | zero denominator → NaN, None inputs → NaN, score exactly 0 and 1, score outside [0,1] → NaN |
 | `compute_world_worst_corrected` | world worst already on correct side, world worst needs capping, both directions |
 | `get_best_year_for_indicator` | no data → None, >80 countries → year, ≤80 countries → `">2010"` |
-| `get_global_best_year` | empty data → None, single year, multiple years with different coverage |
-| `get_country_value` | year=None → None, year=`">2010"` → None, valid lookup, missing country |
 | `get_country_classification` | known country, unknown country → `{region: None, income_group: None}` |
 | `group_mean_percentile` | no matching group → None, single-member group, NaN values in series |
 | `build_percentile_rank_table` | `">2010"` year skipped, None year skipped, normal year processed |
 
-#### 2. `test_analysis.py` — Orchestration
+#### 2. `test_analysis2.py` — Orchestration
 
-Test `preprocess_data` end-to-end with synthetic fixtures. Focus on output shape and key invariants rather than exact values (exact values are validated at the `utils.py` level).
+Test `preprocess_data_v2` end-to-end with synthetic fixtures. Focus on output shape and key invariants rather than exact values (exact values are validated at the `utils.py` / `utils2.py` level).
 
 ```python
-def test_preprocess_data_returns_four_keys(sample_data, sample_ref):
-    result = preprocess_data(sample_data, sample_ref, "AAA", "income_group")
-    assert set(result.keys()) == {"tables", "bar_chart", "bar_chart_sector_means", "graphs"}
-
-def test_preprocess_data_tables_has_expected_columns(sample_data, sample_ref):
-    result = preprocess_data(sample_data, sample_ref, "AAA", "income_group")
-    tables = result["tables"]
-    assert "indicator_short" in tables.columns
-    assert "country_value" in tables.columns
+def test_preprocess_data_v2_returns_four_keys(sample_data, sample_ref):
+    result = preprocess_data_v2(sample_data, sample_ref, "AAA",
+                                indicators=[...], indicator_metadata={...})
+    assert set(result.keys()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
 ```
 
 #### 3. `test_main.py` — API Endpoints

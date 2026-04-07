@@ -136,41 +136,6 @@ class TestSerialize:
 # API endpoint tests
 # ===================================================================
 
-class TestGetDataEndpoint:
-
-    def test_returns_200(self, client):
-        resp = client.get("/get_data", params={"country": "PER", "benchmark": "income_group"})
-        assert resp.status_code == 200
-
-    def test_response_has_four_keys(self, client):
-        resp = client.get("/get_data", params={"country": "PER", "benchmark": "income_group"})
-        data = resp.json()
-        assert set(data.keys()) == {"tables", "bar_chart", "bar_chart_sector_means", "graphs"}
-
-    def test_invalid_benchmark_returns_422(self, client):
-        resp = client.get("/get_data", params={"country": "PER", "benchmark": "invalid"})
-        assert resp.status_code == 422
-
-    def test_unknown_country_returns_404(self, client):
-        resp = client.get("/get_data", params={"country": "ZZZ", "benchmark": "income_group"})
-        assert resp.status_code == 404
-
-    def test_region_benchmark(self, client):
-        resp = client.get("/get_data", params={"country": "PER", "benchmark": "region"})
-        assert resp.status_code == 200
-
-    def test_response_values_are_json_safe(self, client):
-        """No NaN or numpy types should leak into JSON response."""
-        resp = client.get("/get_data", params={"country": "PER", "benchmark": "income_group"})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert isinstance(data, dict)
-
-    def test_missing_country_param_returns_422(self, client):
-        resp = client.get("/get_data", params={"benchmark": "income_group"})
-        assert resp.status_code == 422
-
-
 class TestIndicatorsEndpoint:
 
     def test_returns_200(self, client):
@@ -193,30 +158,30 @@ class TestIndicatorsEndpoint:
         assert names == {"cereal_yield", "water_stress_withdrawal_ratio"}
 
 
-class TestV2GetDataEndpoint:
+class TestGetDataEndpoint:
 
     def test_returns_200(self, client):
-        resp = client.get("/v2/get_data", params={"country": "PER"})
+        resp = client.get("/get_data", params={"country": "PER"})
         assert resp.status_code == 200
 
     def test_response_has_four_keys(self, client):
-        resp = client.get("/v2/get_data", params={"country": "PER"})
+        resp = client.get("/get_data", params={"country": "PER"})
         assert set(resp.json().keys()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
 
     def test_unknown_country_returns_404(self, client):
-        resp = client.get("/v2/get_data", params={"country": "ZZZ"})
+        resp = client.get("/get_data", params={"country": "ZZZ"})
         assert resp.status_code == 404
 
     def test_missing_country_param_returns_422(self, client):
-        resp = client.get("/v2/get_data")
+        resp = client.get("/get_data")
         assert resp.status_code == 422
 
     def test_values_no_nan_in_json(self, client):
-        resp = client.get("/v2/get_data", params={"country": "PER"})
+        resp = client.get("/get_data", params={"country": "PER"})
         assert "NaN" not in resp.text and "Infinity" not in resp.text
 
     def test_distance_has_both_benchmark_types(self, client):
-        distance = client.get("/v2/get_data", params={"country": "PER"}).json()["distance"]
+        distance = client.get("/get_data", params={"country": "PER"}).json()["distance"]
         assert {r["benchmark_type"] for r in distance} == {"income_group", "region"}
 
 

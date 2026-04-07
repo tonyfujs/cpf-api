@@ -8,7 +8,7 @@ Start locally:
 
 Endpoints
 ---------
-GET /get_data?country=<ISO3>&benchmark=<income_group|region>
+GET /get_data?country=<ISO3>
 """
 from __future__ import annotations
 from pathlib import Path
@@ -19,7 +19,6 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from src.data_inputs import (
-    VALID_BENCHMARK_TYPES,
     INDICATOR_CATALOGUE,
     INCOME_GROUP_ABBREV,
     REGION_ABBREV,
@@ -28,7 +27,6 @@ from src.data_inputs import (
     load_data,
     load_indicator_selection,
 )
-from src.analysis import preprocess_data
 from src.analysis2 import preprocess_data_v2
 
 # ---------------------------------------------------------------------------
@@ -37,8 +35,8 @@ from src.analysis2 import preprocess_data_v2
 
 app = FastAPI(
     title="CPF data analysis API",
-    description="Benchmarking analysis for a given country and benchmark type.",
-    version="1.0.0",
+    description="Benchmarking analysis for a given country.",
+    version="2.0.0",
 )
 
 EXCEL_PATH = (
@@ -87,48 +85,28 @@ def _serialize(obj):
 @app.get("/get_data", response_class=JSONResponse)
 def get_data(
     country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
-    benchmark: str = Query(
-        "income_group",
-        description="Benchmark type: 'income_group' or 'region'",
-    ),
 ):
     """
     Run the full analysis for one country.
 
     Returns a JSON object with four keys:
-    - **tables** – raw indicator values vs. benchmark group mean
-    - **bar_chart** – percentile ranks at global best year
-    - **bar_chart_sector_means** – sector-level mean percentile ranks
-    - **graphs** – benchmarking score and world percentile rank
+    - **values** – country value + group means at country best year
+    - **percentile_rank** – global PR + group-mean PRs at country best year
+    - **percentile_rank_sector_mean** – sub-category-weighted sector means of PR columns (0-100)
+    - **distance** – benchmarking scores (income_group + region)
     """
-    if benchmark not in VALID_BENCHMARK_TYPES:
-        raise HTTPException(
-            status_code=422,
-            detail=(
-                f"'benchmark' must be one of {VALID_BENCHMARK_TYPES}, "
-                f"got '{benchmark}'."
-            ),
-        )
-
     available = _data["country_code"].dropna().unique().tolist()
     if country not in available:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Country '{country}' not found in dataset.",
-        )
-
+        raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
     try:
-        result = preprocess_data(
-            _data, _ref, country_code=country, benchmark=benchmark,
-            indicators=_indicators, aggregation_exclusions=_aggregation_exclusions,
+        result = preprocess_data_v2(
+            _data, _ref, country_code=country, indicators=_indicators,
+            indicator_metadata=_indicator_metadata, aggregation_exclusions=_aggregation_exclusions,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=500, detail=f"Internal error: {exc}"
-        ) from exc
-
+        raise HTTPException(status_code=500, detail=f"Internal error: {exc}") from exc
     return JSONResponse(content=_serialize(result))
 
 
@@ -194,22 +172,3 @@ def get_countries(
                 detail=f"Country '{country_code}' not found in reference table.",
             )
     return JSONResponse(content=_serialize(df))
-
-
-@app.get("/v2/get_data", response_class=JSONResponse)
-def get_data_v2(
-    country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
-):
-    available = _data["country_code"].dropna().unique().tolist()
-    if country not in available:
-        raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
-    try:
-        result = preprocess_data_v2(
-            _data, _ref, country_code=country, indicators=_indicators,
-            indicator_metadata=_indicator_metadata, aggregation_exclusions=_aggregation_exclusions,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Internal error: {exc}") from exc
-    return JSONResponse(content=_serialize(result))

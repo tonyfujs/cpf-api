@@ -18,8 +18,6 @@ from src.utils import (
     directional_percentile_rank,
     get_best_year_for_indicator,
     get_country_classification,
-    get_country_value,
-    get_global_best_year,
     group_mean_percentile,
     percentile_rank_inc,
 )
@@ -307,119 +305,6 @@ class TestGetBestYearForIndicator:
         data.loc[data["country_code"] == "C001", "value"] = float("nan")
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == YEAR_SENTINEL
-
-
-# ===================================================================
-# get_global_best_year
-# ===================================================================
-
-class TestGetGlobalBestYear:
-
-    def test_empty_data_returns_none(self):
-        empty = pd.DataFrame(columns=[
-            "sector", "indicator", "indicator_short", "country_code",
-            "country", "year", "value", "region", "income_group",
-        ])
-        result = get_global_best_year(empty, "nonexistent")
-        assert result is None
-
-    def test_single_year(self, sample_data):
-        # water_stress only has year 2019
-        result = get_global_best_year(sample_data, "water_stress_withdrawal_ratio")
-        assert result == 2019
-
-    def test_multiple_years_returns_highest_coverage(self):
-        """Year 2020 has 2 countries, year 2018 has 5 → returns 2018."""
-        rows = []
-        for i in range(5):
-            rows.append({
-                "sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
-                "country_code": f"C{i:03d}", "country": f"Country{i}",
-                "year": 2018, "value": 1.0,
-                "region": "R1", "income_group": "HI",
-            })
-        for i in range(2):
-            rows.append({
-                "sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
-                "country_code": f"D{i:03d}", "country": f"CountryD{i}",
-                "year": 2020, "value": 1.0,
-                "region": "R1", "income_group": "HI",
-            })
-        data = pd.DataFrame(rows)
-        assert get_global_best_year(data, "ind_x") == 2018
-
-    def test_all_nan_values_returns_none(self):
-        """Indicator exists but all values are NaN → no non-null coverage → None."""
-        rows = [
-            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
-             "country_code": "AAA", "country": "Alpha",
-             "year": 2020, "value": float("nan"), "region": "R1", "income_group": "HI"},
-        ]
-        data = pd.DataFrame(rows)
-        assert get_global_best_year(data, "ind_x") is None
-
-    def test_zero_value_counts_as_coverage(self):
-        """value=0 is valid and counts toward coverage."""
-        rows = [
-            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
-             "country_code": "AAA", "country": "Alpha",
-             "year": 2020, "value": 0.0, "region": "R1", "income_group": "HI"},
-            {"sector": "Env", "indicator": "Full", "indicator_short": "ind_x",
-             "country_code": "BBB", "country": "Beta",
-             "year": 2019, "value": 1.0, "region": "R1", "income_group": "HI"},
-        ]
-        data = pd.DataFrame(rows)
-        # 2020 has 1 non-null, 2019 has 1 non-null — both equal; idxmax returns first (2019)
-        # but the point is 2020 is not excluded because its value is 0
-        result = get_global_best_year(data, "ind_x")
-        assert result in (2019, 2020)  # both have 1 country; result is deterministic but either is valid
-
-
-# ===================================================================
-# get_country_value
-# ===================================================================
-
-class TestGetCountryValue:
-
-    def test_valid_lookup(self, sample_data):
-        result = get_country_value(sample_data, "AAA", "cereal_yield", 2018)
-        assert result == pytest.approx(10.0)
-
-    def test_year_none_returns_none(self, sample_data):
-        assert get_country_value(sample_data, "AAA", "cereal_yield", None) is None
-
-    def test_year_sentinel_returns_none(self, sample_data):
-        assert get_country_value(sample_data, "AAA", "cereal_yield", YEAR_SENTINEL) is None
-
-    def test_missing_country_returns_none(self, sample_data):
-        assert get_country_value(sample_data, "ZZZ", "cereal_yield", 2018) is None
-
-    def test_missing_indicator_returns_none(self, sample_data):
-        assert get_country_value(sample_data, "AAA", "nonexistent", 2018) is None
-
-    def test_averages_duplicates(self):
-        """Two rows for same country+indicator+year → returns mean."""
-        rows = [
-            ("Env", "Full", "ind_x", "AAA", "Alpha", 2020, 10.0, "R1", "HI"),
-            ("Env", "Full", "ind_x", "AAA", "Alpha", 2020, 20.0, "R1", "HI"),
-        ]
-        data = pd.DataFrame(rows, columns=[
-            "sector", "indicator", "indicator_short", "country_code",
-            "country", "year", "value", "region", "income_group",
-        ])
-        assert get_country_value(data, "AAA", "ind_x", 2020) == pytest.approx(15.0)
-
-    def test_nan_values_dropped(self):
-        """NaN values are excluded from the mean."""
-        rows = [
-            ("Env", "Full", "ind_x", "AAA", "Alpha", 2020, 10.0, "R1", "HI"),
-            ("Env", "Full", "ind_x", "AAA", "Alpha", 2020, np.nan, "R1", "HI"),
-        ]
-        data = pd.DataFrame(rows, columns=[
-            "sector", "indicator", "indicator_short", "country_code",
-            "country", "year", "value", "region", "income_group",
-        ])
-        assert get_country_value(data, "AAA", "ind_x", 2020) == pytest.approx(10.0)
 
 
 # ===================================================================

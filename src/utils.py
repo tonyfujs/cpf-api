@@ -15,8 +15,6 @@ Missing-value conventions
 Formula map
 -----------
 get_best_year_for_indicator()   Excel: best_year_ global logic (Notes sheet)
-get_global_best_year()          Year with max country coverage globally per indicator
-get_country_value()             Excel: AVERAGEIFS(Data!G, indicator, country, year)
 percentile_rank_inc()           Excel: PERCENTRANK.INC(array, x)
 directional_percentile_rank()   Excel: IF(LEFT(col,1)="*", 1−PR, PR)
 benchmarking_score()            Excel: (worst_corr − country) / (worst_corr − bench_best)
@@ -93,60 +91,6 @@ def get_best_year_for_indicator(
     # The ">2010" sentinel tells the caller to average all post-2010 observations
     # for both the focal country and the comparison pool.
     return YEAR_SENTINEL
-
-
-def get_global_best_year(
-    data: pd.DataFrame,
-    indicator: str,
-) -> int | None:
-    """
-    Global best year for an indicator (used for Bar Chart_Global group means).
-
-    This is the year with the highest number of countries with data globally,
-    equivalent to the 'best year global' column in the Query sheet and the
-    year stored in the Master2 sheet column headers.
-
-    Returns int year or None if no data.
-    """
-    ind_data = data[data["indicator_short"] == indicator]
-    if ind_data.empty:
-        return None
-    coverage = (
-        ind_data[ind_data["value"].notna()]
-        .groupby("year")["country_code"]
-        .nunique()
-    )
-    if coverage.empty:
-        return None
-    best_global_year = int(coverage.idxmax())
-    return best_global_year
-
-
-# ---------------------------------------------------------------------------
-# Country value lookup
-# ---------------------------------------------------------------------------
-
-def get_country_value(
-    data: pd.DataFrame,
-    country_code: str,
-    indicator: str,
-    year: int | str,
-) -> float | None:
-    """
-    AVERAGEIFS(Data!G, Data!C=indicator, Data!D=country_code, Data!F=year)
-
-    Returns the mean indicator value for the country in the given year,
-    or None if no matching rows exist.
-    """
-    if year is None or year == YEAR_SENTINEL:
-        return None
-    mask = (
-        (data["indicator_short"] == indicator)
-        & (data["country_code"]  == country_code)
-        & (data["year"]          == year)
-    )
-    vals = data.loc[mask, "value"].dropna()
-    return float(vals.mean()) if not vals.empty else None
 
 
 # ---------------------------------------------------------------------------

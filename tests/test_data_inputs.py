@@ -19,7 +19,6 @@ from src.data_inputs import (
     INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
     REGION_FULL_TO_ABBREV,
-    VALID_BENCHMARK_TYPES,
     VALID_INCOME_GROUPS,
     VALID_REGIONS,
     _INDICATOR_SHORT_CANONICAL,
@@ -134,9 +133,6 @@ class TestClassificationConstants:
 
     def test_valid_income_groups_count(self):
         assert len(VALID_INCOME_GROUPS) == 5
-
-    def test_valid_benchmark_types(self):
-        assert set(VALID_BENCHMARK_TYPES) == {"region", "income_group"}
 
     def test_income_group_abbrev_values_match(self):
         for abbrev, full in INCOME_GROUP_ABBREV.items():

@@ -19,7 +19,6 @@ ALL_INDICATORS       : list of short names in catalogue order
 
 VALID_REGIONS        : list of valid region strings
 VALID_INCOME_GROUPS  : list of valid income-group strings
-VALID_BENCHMARK_TYPES: ["region", "income_group"]
 
 INCOME_GROUP_ABBREV  : {abbrev: full_name}  e.g. {"UMC": "Upper middle income"}
 REGION_ABBREV        : {abbrev: full_name}  e.g. {"LCN": "Latin America & Caribbean"}
@@ -89,8 +88,6 @@ ALL_INDICATORS        = _df["short_name"].tolist()
 # ---------------------------------------------------------------------------
 # Classification reference values
 # ---------------------------------------------------------------------------
-
-VALID_BENCHMARK_TYPES = ["region", "income_group"]
 
 # Case-insensitive mapping from Excel indicator_short → canonical catalogue name
 _INDICATOR_SHORT_CANONICAL = {name.lower(): name for name in ALL_INDICATORS}
