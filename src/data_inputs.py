@@ -299,21 +299,46 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     # TODO: investigate whether dropna is needed here — see QUESTIONS.md §best_year_global
     return df.reset_index(drop=True)
 
-# Ref sheet loader
-
-def load_country_reference(filepath: str | Path) -> pd.DataFrame:
+# Country reference loader
+def load_country_reference() -> pd.DataFrame:
     """
-    Load the country classification table from the 'Ref' sheet.
+    Build the country classification table by merging five SDMX JSON files
+    sourced from the World Bank FMR API. All files are read from
+    inputs/reference/:
 
-    The header row is at row 5 (zero-indexed row 4).
+        fmr-economies.json
+        fmr-regions.json
+        fmr-region-classification.json
+        fmr-income-groups.json
+        fmr-income-classification.json
+
     Returns a DataFrame with columns:
-        country_code, country_name, region, income_group
+        country_code, country_name,
+        region_code, region,
+        income_group_code, income_group
+
+    Only countries that are classified into both a top-level region and an
+    income group appear in the result. Sub-regions (AFE, AFW) are excluded
+    so that each country maps to exactly one region.
     """
-    ref = pd.read_excel(filepath, sheet_name="Ref", header=4)
-    ref = ref[["Code", "Economy", "Region", "Income group"]].copy()
-    ref.columns = ["country_code", "country_name", "region", "income_group"]
-    ref = ref.dropna(subset=["country_code"])
-    return ref.reset_index(drop=True)
+    economies     = _parse_economies()
+    regions       = _parse_regions()
+    region_class  = _parse_region_classification()
+    income_groups = _parse_income_groups()
+    income_class  = _parse_income_classification()
+
+    df = (
+        economies
+        .merge(region_class,  on="country_code",      how="inner")
+        .merge(regions,       on="region_code",       how="left")
+        .merge(income_class,  on="country_code",      how="inner")
+        .merge(income_groups, on="income_group_code", how="left")
+    )
+    return df[
+        ["country_code", "country_name",
+         "region_code", "region",
+         "income_group_code", "income_group"]
+    ].reset_index(drop=True)
 
 # Indicator selection loader (from YAML)
 def load_indicator_selection(filepath: str | Path) -> list[str]:

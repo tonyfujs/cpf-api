@@ -459,3 +459,27 @@ def test_parse_income_classification(use_fixture_reference_dir):
     assert list(df.columns) == ["country_code", "income_group_code"]
     assert df.set_index("country_code").loc["AAA", "income_group_code"] == "G1"
     assert "CCC" not in set(df["country_code"])  # absent in fixture
+
+
+from src.data_inputs import load_country_reference
+
+
+def test_load_country_reference_returns_expected_columns_and_inner_join(use_fixture_reference_dir):
+    df = load_country_reference()
+
+    # Schema
+    assert list(df.columns) == [
+        "country_code", "country_name",
+        "region_code", "region",
+        "income_group_code", "income_group",
+    ]
+
+    # CCC has no income classification → dropped by inner join.
+    assert set(df["country_code"]) == {"AAA", "BBB"}
+
+    aaa = df.set_index("country_code").loc["AAA"]
+    assert aaa["country_name"]      == "Alphaland"
+    assert aaa["region_code"]       == "R1"
+    assert aaa["region"]            == "Region One"
+    assert aaa["income_group_code"] == "G1"
+    assert aaa["income_group"]      == "Group One"
