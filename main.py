@@ -160,6 +160,28 @@ def get_regions():
     return JSONResponse(content=records)
 
 
+@app.get("/countries", response_class=JSONResponse)
+def get_countries(
+    country_code: str | None = Query(
+        None,
+        description="Optional ISO-3 country code. If omitted, all countries are returned.",
+    ),
+):
+    """
+    Return the country reference table as a list of records (ingestible as a DataFrame).
+    If ``country_code`` is provided, only rows for that country are returned.
+    """
+    df = _ref
+    if country_code is not None:
+        df = df[df["country_code"] == country_code]
+        if df.empty:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Country '{country_code}' not found in reference table.",
+            )
+    return JSONResponse(content=_serialize(df))
+
+
 @app.get("/v2/get_data", response_class=JSONResponse)
 def get_data_v2(
     country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
