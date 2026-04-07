@@ -117,7 +117,7 @@ class TestComputeAllGroupMeanPercentiles:
         result = compute_all_group_mean_percentiles(
             all_values, group_labels_df, "higher_is_better", "Region1", "R1"
         )
-        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMI", "mean_pr_UMI", "mean_pr_R1"}
+        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_INX", "mean_pr_R1"}
         assert set(result.keys()) == expected_keys
 
     def test_missing_group_returns_none(self):
@@ -125,9 +125,9 @@ class TestComputeAllGroupMeanPercentiles:
         result = compute_all_group_mean_percentiles(
             all_values, group_labels_df, "higher_is_better", "Region1", "R1"
         )
-        # No UMI or LMI countries in fixture
-        assert result["mean_pr_UMI"] is None
-        assert result["mean_pr_LMI"] is None
+        # No UMC, LMC, or INX countries in fixture
+        assert result["mean_pr_UMC"] is None
+        assert result["mean_pr_LMC"] is None
 
     def test_higher_is_better_ranking(self):
         # values [10, 20, 30, 40], HIC = [A=10, B=20] → mean=15

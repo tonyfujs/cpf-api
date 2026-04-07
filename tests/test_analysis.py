@@ -667,7 +667,7 @@ class TestBuildBarChartRow:
             "Latin America & Caribbean", "LCN",
         )
         # All four income group columns should be present
-        for col in ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI", "mean_pr_LIC"]:
+        for col in ["mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_LIC"]:
             assert col in row
 
     def test_region_mean_present(self, bar_data, pr_table):
@@ -707,7 +707,7 @@ class TestBuildBarChartRow:
             "Latin America & Caribbean", "LCN",
         )
         # Group means should be identical whether raw data has duplicates or not
-        assert row_no_dup["mean_pr_UMI"] == pytest.approx(row_with_dup["mean_pr_UMI"])
+        assert row_no_dup["mean_pr_UMC"] == pytest.approx(row_with_dup["mean_pr_UMC"])
         assert row_no_dup["mean_pr_LCN"] == pytest.approx(row_with_dup["mean_pr_LCN"])
 
 
@@ -809,14 +809,14 @@ class TestBuildSectorMeans:
         """Small bar chart DataFrame with 2 sectors, 3 indicators."""
         return pd.DataFrame([
             {"sector": "Agriculture", "indicator_short": "ind_a",
-             "country_pr": 0.5, "mean_pr_HIC": 0.4, "mean_pr_LMI": 0.3,
-             "mean_pr_UMI": 0.6, "mean_pr_LIC": 0.2, "mean_pr_LCN": 0.5},
+             "country_pr": 0.5, "mean_pr_HIC": 0.4, "mean_pr_LMC": 0.3,
+             "mean_pr_UMC": 0.6, "mean_pr_LIC": 0.2, "mean_pr_LCN": 0.5},
             {"sector": "Agriculture", "indicator_short": "ind_b",
-             "country_pr": 0.7, "mean_pr_HIC": 0.6, "mean_pr_LMI": 0.5,
-             "mean_pr_UMI": 0.8, "mean_pr_LIC": 0.4, "mean_pr_LCN": 0.7},
+             "country_pr": 0.7, "mean_pr_HIC": 0.6, "mean_pr_LMC": 0.5,
+             "mean_pr_UMC": 0.8, "mean_pr_LIC": 0.4, "mean_pr_LCN": 0.7},
             {"sector": "Water", "indicator_short": "ind_c",
-             "country_pr": 0.3, "mean_pr_HIC": 0.2, "mean_pr_LMI": 0.1,
-             "mean_pr_UMI": 0.4, "mean_pr_LIC": 0.05, "mean_pr_LCN": 0.3},
+             "country_pr": 0.3, "mean_pr_HIC": 0.2, "mean_pr_LMC": 0.1,
+             "mean_pr_UMC": 0.4, "mean_pr_LIC": 0.05, "mean_pr_LCN": 0.3},
         ])
 
     def test_empty_bar_returns_empty_df(self):

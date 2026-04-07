@@ -22,13 +22,13 @@ computed entirely from the 'Data' and 'Ref' sheets:
     "bar_chart"
         Replicates the 'Bar Chart_Global' tab.
         One row per indicator with the country's percentile rank and the mean
-        percentile rank for each income group (HIC/LMI/UMI/LIC) and the
+        percentile rank for each income group (HIC/LMC/UMC/LIC/INX) and the
         selected country's own region, computed at the global best year (year
         with most country coverage).
 
         Columns: sector, indicator_short, indicator_full, global_best_year,
                  country_pr,
-                 mean_pr_HIC, mean_pr_LMI, mean_pr_UMI, mean_pr_LIC,
+                 mean_pr_HIC, mean_pr_LMC, mean_pr_UMC, mean_pr_LIC, mean_pr_INX,
                  mean_pr_<region_abbrev>  (e.g. mean_pr_LCN, mean_pr_EAP …)
 
         Also returned under key "bar_chart_sector_means":
@@ -468,8 +468,8 @@ def _build_sector_means(
         return pd.DataFrame()
 
     bar_pr_cols = [
-        "mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
-        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
+        "mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC",
+        "mean_pr_LIC", "mean_pr_INX", f"mean_pr_{region_abbrev}", "country_pr",
     ]
     sector_mean_rows = []
 

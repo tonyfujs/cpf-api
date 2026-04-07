@@ -77,8 +77,8 @@ def _build_sector_means_v2(
         return pd.DataFrame()
 
     pr_cols = [
-        "mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI",
-        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
+        "mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC",
+        "mean_pr_LIC", "mean_pr_INX", f"mean_pr_{region_abbrev}", "country_pr",
     ]
 
     sector_rows: list[dict] = []

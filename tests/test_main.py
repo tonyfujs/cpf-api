@@ -230,6 +230,6 @@ class TestRegionsEndpoint:
         resp = client.get("/regions")
         data = resp.json()
         assert isinstance(data, list)
-        assert len(data) == 8
+        assert len(data) == 7
         assert "region_id" in data[0]
         assert "region_name" in data[0]

@@ -126,7 +126,7 @@ class TestPercentileRankOutput:
 
     def test_has_income_group_columns(self, analysis_data, analysis_ref, indicator_metadata):
         df = self._pr(analysis_data, analysis_ref, indicator_metadata)
-        for col in ["mean_pr_HIC", "mean_pr_LMI", "mean_pr_UMI", "mean_pr_LIC"]:
+        for col in ["mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_LIC"]:
             assert col in df.columns
 
     def test_has_region_column(self, analysis_data, analysis_ref, indicator_metadata):
