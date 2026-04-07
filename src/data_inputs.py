@@ -25,7 +25,7 @@ INCOME_GROUP_ABBREV  : {abbrev: full_name}  e.g. {"UMI": "Upper middle income"}
 REGION_ABBREV        : {abbrev: full_name}  e.g. {"LCN": "Latin America & Caribbean"}
 
 load_raw_data(filepath)         → tidy DataFrame from 'Data' sheet
-load_country_reference(filepath)→ country lookup DataFrame from 'Ref' sheet
+load_country_reference()        → country lookup DataFrame from 'Ref' sheet
 load_data(filepath)             → dict{"data": ..., "ref": ...}
 """
 
@@ -413,6 +413,6 @@ def load_data(filepath: str | Path) -> dict:
     """
     return {
         "data": load_raw_data(filepath),
-        "ref":  load_country_reference(filepath),
+        "ref":  load_country_reference(),
     }
 
