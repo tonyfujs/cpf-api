@@ -77,31 +77,21 @@ rsconnect deploy fastapi \
 
 This API implements a **country-level benchmarking framework** for up to 36 development indicators (configurable via `indicators.yaml`) spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.
 
-Given a target country and a benchmark type (`income_group` or `region`), the API answers the question: *how does this country perform on each indicator relative to its peers?*
+Given a target country, the API answers the question: *how does this country perform on each indicator relative to its peers?* — comparing against **both** its income group and its region in a single call.
 
 ### Endpoints
 
 | Endpoint | Description |
 |---|---|
-| `GET /get_data?country=<ISO3>&benchmark=<income_group\|region>` | v1 analysis for one country against a single benchmark type. Returns four result sets (see below). |
-| `GET /v2/get_data?country=<ISO3>` | v2 analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
+| `GET /get_data?country=<ISO3>` | Full analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
 | `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`, `sub_category`), filtered by `indicators.yaml`. |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
+| `GET /income_groups` | Returns the income group abbreviation table (`income_group_id`, `income_group_name`). |
+| `GET /countries[?country_code=<ISO3>]` | Returns the country reference table. Optionally filtered to a single ISO-3 country. |
 
-### `/get_data` output (v1)
+### `/get_data` output
 
-The endpoint returns a JSON object with four keys:
-
-| Key | Description |
-|---|---|
-| `tables` | The country's raw indicator value alongside the mean raw value of its benchmark peer group, at the most relevant data year. |
-| `bar_chart` | The country's world percentile rank for each indicator, plus mean percentile ranks broken down by income group and by region, all computed at the year with the highest global data coverage. |
-| `bar_chart_sector_means` | Sector-level averages of the percentile ranks above, giving a bird's-eye view of relative performance by theme. Indicators listed in `aggregation_exclusions.yaml` are excluded from these means. |
-| `graphs` | A normalised **benchmarking score** (0–1) and a world **percentile rank** for each indicator, intended as the primary inputs for charting. |
-
-### `/v2/get_data` output (v2)
-
-The v2 endpoint takes only a country code (no benchmark selector) and computes comparisons against **both** income group and region in one response. It returns a JSON object with four keys:
+The endpoint takes only a country code and computes comparisons against **both** income group and region in one response. It returns a JSON object with four keys:
 
 | Key | Description |
 |---|---|
@@ -124,7 +114,7 @@ Loads the Excel data and YAML configuration files once at startup. Exposes the f
 
 All Excel I/O, YAML configuration loading, and static catalogue definitions:
 
-- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions with `label` and `sub_category` fields), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `INDICATOR_SUBCATEGORY`, `INDICATOR_LABEL`, `ALL_INDICATORS`. Region and income-group mappings (`REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `INCOME_GROUP_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`) are derived at import time from the WB SDMX JSON files in `inputs/reference/`. `VALID_BENCHMARK_TYPES` remains a fixed `["region", "income_group"]`.
+- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions with `label` and `sub_category` fields), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `INDICATOR_SUBCATEGORY`, `INDICATOR_LABEL`, `ALL_INDICATORS`. Region and income-group mappings (`REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `INCOME_GROUP_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`) are derived at import time from the WB SDMX JSON files in `inputs/reference/`.
 - `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
 - `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
 - `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
@@ -135,8 +125,6 @@ All Excel I/O, YAML configuration loading, and static catalogue definitions:
 Ten stateless functions, each mirroring a specific Excel calculation. No file I/O, no global state.
 
 - `get_best_year_for_indicator()` — selects the most appropriate data year for a given country and indicator. It uses the country's most recent year *if* more than 80 countries globally have data in that year; otherwise it falls back to averaging all post-2010 observations (the `">2010"` sentinel).
-- `get_global_best_year()` — finds the year with the highest global country coverage for each indicator, used as the reference year for the `bar_chart` output.
-- `get_country_value()` — looks up the mean indicator value for a country in a given year (mirrors Excel's `AVERAGEIFS`).
 - `percentile_rank_inc()` / `directional_percentile_rank()` — reimplement Excel's `PERCENTRANK.INC`, then flip the result for "lower is better" indicators.
 - `compute_world_worst_corrected()` — derives a capped "world worst" value that is guaranteed to sit on the correct side of both the country value and the benchmark best, avoiding a denominator flip in the score.
 - `benchmarking_score()` — computes `(world_worst_corrected − country_value) / (world_worst_corrected − benchmark_best)`, a min-max normalisation between the worst and best performers in the benchmark group.
@@ -144,25 +132,9 @@ Ten stateless functions, each mirroring a specific Excel calculation. No file I/
 - `group_mean_percentile()` — averages percentile ranks across all countries sharing the same income group or region (mirrors `AVERAGEIF` over the rank matrix).
 - `get_country_classification()` — looks up a country's region and income group from the reference table (mirrors Excel's `INDEX/MATCH` on the *Ref* sheet).
 
-### `src/analysis.py` — v1 orchestration
+### `src/analysis2.py` — orchestration
 
-The main entry point is `preprocess_data()`, which accepts a country code, benchmark type, and optional indicator selection / aggregation exclusions. It delegates to a set of focused internal helpers:
-
-| Function | Role |
-|---|---|
-| `_validate_and_classify()` | Validates inputs and resolves the country's region, income group, and benchmark column. |
-| `_resolve_country_window()` | Resolves the country value and comparison pool for one indicator — handles both single-year and post-2010 averaging. |
-| `_build_tables_row()` | Builds one *Tables* output row: country value vs. benchmark group mean. |
-| `_build_bar_chart_row()` | Builds one *Bar Chart* output row: country PR and group-mean PRs at the global best year. |
-| `_build_graphs_row()` | Builds one *Graphs* output row: benchmarking score and world percentile rank. |
-| `_build_sector_means()` | Computes sector-level mean percentile ranks from the per-indicator bar chart rows. |
-| `_to_df()` | Converts a list of row dicts to a sorted DataFrame. |
-
-Data discovery helpers are also available: `get_available_countries()`, `get_available_indicators()`, `get_available_regions()`, `get_available_income_groups()`.
-
-### `src/analysis2.py` — v2 orchestration
-
-The v2 entry point is `preprocess_data_v2()`, which takes a country code and computes comparisons against **both** income group and region simultaneously (no benchmark selector needed). Internal helpers:
+The entry point is `preprocess_data_v2()`, which takes a country code and computes comparisons against **both** income group and region simultaneously. Internal helpers:
 
 | Function | Role |
 |---|---|
@@ -191,24 +163,14 @@ The diagram below shows how the modules and functions connect at request time. E
 graph TD
     subgraph "main.py"
         EP1["GET /get_data"]
-        EP4["GET /v2/get_data"]
         EP2["GET /indicators"]
         EP3["GET /regions"]
+        EP4["GET /income_groups"]
+        EP5["GET /countries"]
         SER["_serialize()"]
     end
 
-    subgraph "analysis.py (v1)"
-        PP["preprocess_data()"]
-        VC["_validate_and_classify()"]
-        RCW["_resolve_country_window()"]
-        BTR["_build_tables_row()"]
-        BBR["_build_bar_chart_row()"]
-        BGR["_build_graphs_row()"]
-        BSM["_build_sector_means()"]
-        TDF["_to_df()"]
-    end
-
-    subgraph "analysis2.py (v2)"
+    subgraph "analysis2.py"
         PP2["preprocess_data_v2()"]
         BSM2["_build_sector_means_v2()"]
         TDF2["_to_df()"]
@@ -224,7 +186,6 @@ graph TD
     subgraph "utils.py"
         GCC["get_country_classification()"]
         GBY["get_best_year_for_indicator()"]
-        GGY["get_global_best_year()"]
         BPR["build_percentile_rank_table()"]
         DPR["directional_percentile_rank()"]
         PRI["percentile_rank_inc()"]
@@ -242,38 +203,22 @@ graph TD
         LCR["load_country_reference()"]
         CAT["INDICATOR_CATALOGUE"]
         RA["REGION_ABBREV"]
+        IGA["INCOME_GROUP_ABBREV"]
     end
 
-    EP1 --> PP
+    EP1 --> PP2
     EP1 --> SER
-    EP4 --> PP2
-    EP4 --> SER
     EP2 --> CAT
     EP3 --> RA
-
-    PP --> VC
-    VC --> GCC
-    PP -->|"× N"| GBY
-    PP -->|"× N"| GGY
-    PP --> BPR
-    BPR --> DPR
-    DPR --> PRI
-    PP -->|"× N"| RCW
-    PP -->|"× N"| BTR
-    PP -->|"× N"| BBR
-    BBR --> GMP
-    PP -->|"× N"| BGR
-    BGR --> DPR
-    BGR --> CWW
-    BGR --> BS
-    PP --> TDF
-    PP --> BSM
-    BSM --> TDF
+    EP4 --> IGA
+    EP5 --> SER
 
     PP2 --> GCC
     PP2 -->|"× N"| GBY
     PP2 -->|"× N"| RCW2
     PP2 --> BPR
+    BPR --> DPR
+    DPR --> PRI
     PP2 -->|"× N"| AGMP
     PP2 --> BSM2
     PP2 -->|"× N"| CBS
@@ -288,70 +233,67 @@ graph TD
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()`, `load_aggregation_exclusions()`, and `build_indicator_metadata()` to prepare YAML configs and indicator metadata for both v1 and v2 endpoints.
+`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()`, `load_aggregation_exclusions()`, and `build_indicator_metadata()` to prepare YAML configs and indicator metadata.
 
 ## Worked example
 
-Suppose we request data for **Jordan (JOR)** benchmarked against its **income group** (Upper middle income) on the indicator `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`).
+Suppose we call `GET /get_data?country=JOR` for **Jordan (JOR)**, classified as **Upper middle income** in the **Middle East & North Africa** region. We focus on one indicator: `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`). The same logic runs in parallel for every indicator in `indicators.yaml`.
 
-**Step 1 — Best year selection** (`get_best_year_for_indicator`)
+**Step 1 — Country classification** (`get_country_classification`)
 
-Jordan's most recent data year for this indicator is **2021**. We check how many countries globally have data in 2021: say 110. Since 110 > 80, we use **2021** as Jordan's selected year.
+Resolves Jordan's reference row → `region_code = "MEA"`, `income_group_code = "UMC"`. These determine which peer pools are used downstream.
 
-**Step 2 — Country value** (`get_country_value`)
+**Step 2 — Best year selection** (`get_best_year_for_indicator`)
 
-We look up Jordan's value for `water_stress_withdrawal_ratio` in 2021:
+Jordan's most recent data year for this indicator is **2021**. We check how many countries globally have data in 2021: say 110. Since 110 > 80, we use **2021** as Jordan's selected year. (If coverage were ≤ 80, we'd fall back to the `">2010"` sentinel and average all post-2010 observations.)
+
+**Step 3 — Country value & comparison pool** (`resolve_country_window`)
+
+Extracts Jordan's 2021 value and the pool of all other countries with 2021 data:
 
 ```
 country_value = 0.72   # 72 % withdrawal ratio
 ```
 
-**Step 3 — Global best year** (`get_global_best_year`)
+**Step 4 — Global percentile rank** (`build_percentile_rank_table` → `directional_percentile_rank` → `percentile_rank_inc`)
 
-Across all countries and all years, 2020 has the highest number of observations for this indicator. The `bar_chart` output will therefore use **2020** as the reference year for group comparisons.
-
-**Step 4 — Percentile rank** (`percentile_rank_inc` + `directional_percentile_rank`)
-
-At 2021, the full distribution of values across all countries is collected. Suppose there are 120 countries with data and 30 of them have a value ≤ 0.72:
+Across the 120 countries with 2021 data, suppose 30 have a value ≤ 0.72:
 
 ```
-raw_PR = (30 − 1) / (120 − 1) = 0.244
-```
-
-Because `direction = "lower_is_better"`, the rank is inverted:
-
-```
-directional_PR = 1 − 0.244 = 0.756   →  75.6th percentile
+raw_PR        = (30 − 1) / (120 − 1) = 0.244
+directional_PR = 1 − 0.244 = 0.756     # inverted (lower_is_better)
+                                       # → 75.6th percentile
 ```
 
 Jordan scores better than ~76 % of the world on this indicator.
 
-**Step 5 — Benchmark best & worst** (`compute_world_worst_corrected`)
+**Step 5 — Group-mean percentile ranks** (`compute_all_group_mean_percentiles` → `group_mean_percentile`)
 
-Within Upper middle income countries, suppose:
-- Best performer (lowest withdrawal ratio): **0.05**
+For each of the four income groups and Jordan's region (MEA), we average the raw values of countries in that group at the same best year, then rank that mean against the global distribution. This produces columns like `mean_pr_UMC`, `mean_pr_LMC`, `mean_pr_MEA`, etc., feeding the `percentile_rank` table.
+
+**Step 6 — Benchmarking scores** (`compute_benchmark_score` → `compute_world_worst_corrected` + `benchmarking_score`)
+
+Computed twice — once against income group (UMC), once against region (MEA). Suppose for income group:
+- Best performer in UMC (lowest withdrawal ratio): **0.05**
 - Raw world worst (highest withdrawal ratio globally): **1.10**
 
-`compute_world_worst_corrected` caps the world worst so it is always worse than both the country value and the benchmark best:
+`compute_world_worst_corrected` caps the world worst so it stays on the correct side of both `country_value` and `benchmark_best`:
 
 ```
-world_worst_corrected = max(1.10, 0.72, 0.05) = 1.10   # already on correct side
+world_worst_corrected = max(1.10, 0.72, 0.05) = 1.10   # already on the correct side
+score = (1.10 − 0.72) / (1.10 − 0.05) = 0.38 / 1.05 ≈ 0.36
 ```
 
-**Step 6 — Benchmarking score** (`benchmarking_score`)
+A score of **0.36** means Jordan is about 36 % of the way from the worst to the best performer in its income group. The same calculation runs again with the MEA peer pool to produce a region-benchmarked score.
 
-```
-score = (world_worst_corrected − country_value) / (world_worst_corrected − benchmark_best)
-      = (1.10 − 0.72) / (1.10 − 0.05)
-      = 0.38 / 1.05
-      ≈ 0.36
-```
+**Step 7 — Sector-mean assembly** (`_build_sector_means_v2` → `classify_relative_performance`)
 
-A score of **0.36** means Jordan is about 36 % of the way from the worst to the best performer in its income group — indicating room for improvement.
+Sub-category-weighted sector means are computed across percentile ranks (averaged within each sub-category first, then across sub-categories) and `classify_relative_performance` tags Jordan as `beat_both` / `beat_region` / `beat_income_group` / `beat_none` per sector.
 
-**Step 7 — Assembly** (`preprocess_data`)
+**Step 8 — Final response** (`preprocess_data_v2`)
 
-The above values feed into the four output DataFrames:
-- `tables` receives `country_value = 0.72` and the income-group mean raw value.
-- `bar_chart` receives `country_pr = 75.6` along with mean PRs for each income group and region at 2020.
-- `graphs` receives `benchmarking_score = 0.36` and `percentile_rank = 75.6`.
+The above values feed into the four output keys:
+- `values` — Jordan's `country_value = 0.72` plus mean raw values for both UMC and MEA peer groups.
+- `percentile_rank` — Jordan's `country_pr = 75.6` plus group-mean PRs for all four income groups and MEA.
+- `percentile_rank_sector_mean` — sub-category-weighted sector PRs (0–100), plus the `country_relative_performance` tag.
+- `distance` — two rows for `water_stress_withdrawal_ratio`: one with `benchmark_type = "income_group"` and `benchmarking_score ≈ 0.36`, one with `benchmark_type = "region"`.

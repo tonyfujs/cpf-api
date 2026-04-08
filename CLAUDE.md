@@ -140,7 +140,7 @@ uv pip install -r requirements-dev.txt
 tests/
     conftest.py              # Shared fixtures: sample DataFrames, ref tables
     test_utils.py            # Pure function tests (highest priority)
-    test_analysis.py         # Orchestration tests with synthetic data
+    test_analysis2.py        # Orchestration tests with synthetic data
     test_main.py             # API endpoint tests via TestClient
     test_data_inputs.py      # Catalogue validation, YAML loader tests
 ```
@@ -212,7 +212,7 @@ def sample_ref():
 - Always include both a `"higher_is_better"` and a `"lower_is_better"` indicator to cover direction-flip logic.
 - Include at least two distinct `region` and `income_group` values so group-mean functions have non-trivial input.
 - For the `">2010"` fallback path, create a fixture where the country's max year has ≤80 countries with data (threshold is strict `> 80`).
-- For `analysis.py` integration tests, prefer using real indicator short names from `INDICATOR_CATALOGUE` (e.g., `"cereal_yield"`, `"water_stress_withdrawal_ratio"`) so catalogue lookups work without mocking.
+- For `analysis2.py` integration tests, prefer using real indicator short names from `INDICATOR_CATALOGUE` (e.g., `"cereal_yield"`, `"water_stress_withdrawal_ratio"`) so catalogue lookups work without mocking.
 
 ### Testing Patterns by Layer
 
@@ -294,7 +294,7 @@ def client(sample_data, sample_ref):
         yield TestClient(app)
 
 def test_get_data_returns_200(client):
-    resp = client.get("/get_data", params={"country": "AAA", "benchmark": "income_group"})
+    resp = client.get("/get_data", params={"country": "AAA"})
     assert resp.status_code == 200
 ```
 
@@ -346,7 +346,7 @@ This codebase uses three distinct "missing" representations. Tests must handle e
 
 | Representation | Where used | Assert with |
 |---|---|---|
-| `None` | `get_country_value`, `get_best_year_for_indicator`, `group_mean_percentile` when no data | `assert result is None` |
+| `None` | `get_best_year_for_indicator`, `group_mean_percentile` when no data | `assert result is None` |
 | `np.nan` | `percentile_rank_inc` on empty input, `benchmarking_score` on missing inputs | `assert np.isnan(result)` |
 | `">2010"` (string) | `get_best_year_for_indicator` fallback sentinel | `assert result == ">2010"` |
 
@@ -377,7 +377,8 @@ Even 5–10 such reference-value tests across key functions provides strong regr
 | Module | Target | Rationale |
 |---|---|---|
 | `src/utils.py` | 95%+ | Pure functions, fully testable, highest value |
-| `src/analysis.py` | 80%+ | Integration-level; focus on happy path + error paths |
+| `src/utils2.py` | 90%+ | Pure v2 helpers composed from `utils.py` primitives |
+| `src/analysis2.py` | 80%+ | Integration-level; focus on happy path + error paths |
 | `main.py` | 85%+ | Endpoint responses + `_serialize` edge cases |
 | `src/data_inputs.py` | 70%+ | Constants trivially covered; loaders need tmp-file or mock tests |
 

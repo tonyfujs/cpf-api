@@ -13,15 +13,16 @@ Python (FastAPI, pandas, numpy, openpyxl)
 2. **Best-year selection** (`src/utils.py`) — for each indicator/country pair, picks the most recent year with ≥80 countries, or falls back to the `">2010"` sentinel (post-2010 average).
 3. **Percentile ranking** (`src/utils.py`) — reimplements Excel's `PERCENTRANK.INC`; `direction` flips the rank for lower-is-better indicators.
 4. **Benchmarking score** (`src/utils.py`) — computes `(world_worst_corrected − country) / (world_worst_corrected − benchmark_best)` with capping to avoid a zero denominator.
-5. **Orchestration** (`src/analysis.py`) — `preprocess_data()` loops over all selected indicators and assembles four output DataFrames replicating the `Tables`, `Bar Chart_Global`, and `Data for Graphs (R)` Excel sheets.
-6. **HTTP layer** (`main.py`) — thin FastAPI wrapper: loads Excel at startup, exposes `/get_data`, `/indicators`, `/regions`, and converts numpy/pandas types to JSON via `_serialize()`.
+5. **Orchestration** (`src/analysis2.py`, `src/utils2.py`) — `preprocess_data_v2()` loops over all selected indicators and assembles four output DataFrames (`values`, `percentile_rank`, `percentile_rank_sector_mean`, `distance`), comparing against both income group and region in one pass.
+6. **HTTP layer** (`main.py`) — thin FastAPI wrapper: loads Excel at startup, exposes `/get_data`, `/indicators`, `/regions`, `/income_groups`, `/countries`, and converts numpy/pandas types to JSON via `_serialize()`.
 
 ## Key files
-- [src/data_inputs.py](src/data_inputs.py) — Layer 1: hard-coded `INDICATOR_CATALOGUE` (36 indicators with sector, direction, sub-category), Excel loaders, YAML config loaders | the single source of truth for indicator metadata
+- [src/data_inputs.py](src/data_inputs.py) — Layer 1: `INDICATOR_CATALOGUE` (36 indicators with sector, direction, sub-category), Excel loaders, YAML config loaders, SDMX JSON loaders for the country reference | the single source of truth for indicator metadata
 - [src/utils.py](src/utils.py) — Layer 2: every Excel formula as a named pure function (no I/O, no global state) | most critical file for Excel parity; read before touching any formula
-- [src/analysis.py](src/analysis.py) — Layer 3: `preprocess_data()` orchestrates the full pipeline for one country | entry point for all business logic; shows how the four output tables are assembled
-- [main.py](main.py) — FastAPI app with three endpoints and `_serialize()` for JSON-safe output | read to understand the public API surface
-- [tests/test_utils.py](tests/test_utils.py) — 64 tests with hand-computed expected values verifying Excel parity | best executable specification of what each formula must produce
+- [src/utils2.py](src/utils2.py) — Layer 2: higher-level pure helpers composed from `utils.py` primitives (`resolve_country_window`, `compute_all_group_mean_percentiles`, `compute_benchmark_score`, `classify_relative_performance`)
+- [src/analysis2.py](src/analysis2.py) — Layer 3: `preprocess_data_v2()` orchestrates the full pipeline for one country | entry point for all business logic; shows how the four output tables are assembled
+- [main.py](main.py) — FastAPI app with five endpoints and `_serialize()` for JSON-safe output | read to understand the public API surface
+- [tests/test_utils.py](tests/test_utils.py) — tests with hand-computed expected values verifying Excel parity | best executable specification of what each formula must produce
 - [tests/conftest.py](tests/conftest.py) — shared programmatic fixtures (3 countries, 2 indicators) that substitute for the gitignored Excel file in all tests
 - [indicators.yaml](indicators.yaml) — runtime list of active indicators (subset of the 36 in catalogue); validated at startup
 - [aggregation_exclusions.yaml](aggregation_exclusions.yaml) — indicators excluded from sector-level means (e.g. absolute totals that would distort averages)
@@ -30,15 +31,15 @@ Python (FastAPI, pandas, numpy, openpyxl)
 
 **Indicator direction**: Every indicator in `INDICATOR_CATALOGUE` (defined in `src/data_inputs.py`) has a `direction` — either `"higher_is_better"` or `"lower_is_better"`. This controls whether `percentile_rank_inc()` is used as-is or inverted (`1 − rank`). Getting this wrong silently corrupts rankings for that indicator and every downstream output.
 
-**Best-year logic and the `">2010"` sentinel**: `get_best_year_for_indicator()` in `src/utils.py` picks the country's most recent year with data *provided* more than 80 countries globally also have data that year. If not, it returns the string `">2010"` — a sentinel that triggers post-2010 averaging in `_resolve_country_window()` in `src/analysis.py`. The threshold is strict `> 80`, not `>= 80`.
+**Best-year logic and the `">2010"` sentinel**: `get_best_year_for_indicator()` in `src/utils.py` picks the country's most recent year with data *provided* more than 80 countries globally also have data that year. If not, it returns the string `">2010"` — a sentinel that triggers post-2010 averaging in `resolve_country_window()` in `src/utils2.py`. The threshold is strict `> 80`, not `>= 80`.
 
 **Three distinct "missing" representations**: `None` = no data exists (returned by lookup functions); `np.nan` = mathematically undefined result (returned by calculation functions); `">2010"` = post-2010 fallback sentinel. These are not interchangeable — tests assert each one explicitly using `assert result is None`, `assert np.isnan(result)`, or `assert result == ">2010"`.
 
 **World-worst correction**: `compute_world_worst_corrected()` caps the raw world-worst value so it always sits strictly on the correct side of both the country value and the benchmark best. Without this, the benchmarking score denominator can be zero or negative, inverting the score's sign.
 
-**Two distinct comparison metrics in `graphs`**: The `graphs` output contains two different ways of assessing a country. `percentile_rank` is rank-based — it answers "where does this country sit in the *world* distribution?" using `directional_percentile_rank()`. `benchmarking_score` is distance-based — it answers "how far has this country traveled from the *world worst* toward its *peer group's best*?" A country can rank well globally but score poorly on benchmarking if its peer group's best is far ahead, or vice versa.
+**Two distinct comparison metrics**: The response contains two different ways of assessing a country. `percentile_rank` is rank-based — it answers "where does this country sit in the *world* distribution?" using `directional_percentile_rank()`. `distance` holds the benchmarking score (distance-based) — it answers "how far has this country traveled from the *world worst* toward its *peer group's best*?" A country can rank well globally but score poorly on benchmarking if its peer group's best is far ahead, or vice versa.
 
-**Strict 3-layer dependency rule**: `data_inputs.py` (I/O) → `utils.py` (pure math) → `analysis.py` (orchestration). Lower layers must never import from upper layers. `utils.py` has no file I/O or global state by design, enabling unit tests that require no fixtures involving the Excel file.
+**Strict 3-layer dependency rule**: `data_inputs.py` (I/O) → `utils.py` / `utils2.py` (pure math) → `analysis2.py` (orchestration). Lower layers must never import from upper layers. `utils.py` and `utils2.py` have no file I/O or global state by design, enabling unit tests that require no fixtures involving the Excel file.
 
 ## Common gotchas
 
@@ -46,23 +47,24 @@ Python (FastAPI, pandas, numpy, openpyxl)
 
 **`_serialize()` in `main.py` must handle every numpy/pandas type.** The API returns `JSONResponse(content=_serialize(result))`, which recursively converts types. If a new type (e.g. `np.bool_`, `pd.Timestamp`) appears in a result DataFrame, it will cause a JSON serialisation error at runtime. Extend `_serialize()` and add a `test_serialize_*` test whenever a new type is introduced.
 
-**Sector-level means use sub-category weighting, not simple averaging.** `_build_sector_means()` in `src/analysis.py` first averages within each `sub_category`, then averages those sub-category means. Adding a new indicator without setting the correct `sub_category` field in `INDICATOR_CATALOGUE` can silently skew sector aggregates.
+**Sector-level means use sub-category weighting, not simple averaging.** `_build_sector_means_v2()` in `src/analysis2.py` first averages within each `sub_category`, then averages those sub-category means. Adding a new indicator without setting the correct `sub_category` field in `INDICATOR_CATALOGUE` can silently skew sector aggregates.
 
 ## Suggested exercise sequence
 
 **Exercise 1 — Understand what the API produces.**
-Open [src/analysis.py](src/analysis.py) and read the module docstring at the top (lines 1–48). Then read the `preprocess_data()` function signature and its return-value docstring (lines 483–513). After reading, explain: what are the four keys the function returns, which Excel tab does each replicate, and what is the difference between `bar_chart` and `bar_chart_sector_means`?
+Open [src/analysis2.py](src/analysis2.py) and read the module docstring at the top. Then read the `preprocess_data_v2()` function signature and its return-value docstring. After reading, explain: what are the four keys the function returns (`values`, `percentile_rank`, `percentile_rank_sector_mean`, `distance`), what does each contain, and what is the difference between `percentile_rank` and `percentile_rank_sector_mean`?
 
 **Exercise 2 — Trace the "best year" decision.**
-Open [src/utils.py](src/utils.py) and read the `get_best_year_for_indicator()` function (starting at line 53). Then open [tests/test_utils.py](tests/test_utils.py) and find the tests for that function. After reading both, explain: what are the three possible return values, what does each mean, and what is the practical effect of the `">2010"` sentinel on the country value and the comparison pool in `_resolve_country_window()`?
+Open [src/utils.py](src/utils.py) and read the `get_best_year_for_indicator()` function. Then open [tests/test_utils.py](tests/test_utils.py) and find the tests for that function. After reading both, explain: what are the three possible return values, what does each mean, and what is the practical effect of the `">2010"` sentinel on the country value and the comparison pool in `resolve_country_window()` (defined in `src/utils2.py`)?
 
 ## Sources consulted
 - [CLAUDE.md](CLAUDE.md)
 - [requirements.txt](requirements.txt)
 - [main.py](main.py)
-- [src/data_inputs.py](src/data_inputs.py) (lines 1–90)
-- [src/utils.py](src/utils.py) (lines 1–80)
-- [src/analysis.py](src/analysis.py)
-- [tests/test_utils.py](tests/test_utils.py) (lines 1–60)
+- [src/data_inputs.py](src/data_inputs.py)
+- [src/utils.py](src/utils.py)
+- [src/utils2.py](src/utils2.py)
+- [src/analysis2.py](src/analysis2.py)
+- [tests/test_utils.py](tests/test_utils.py)
 - `git log --oneline -20`
 - `find . -maxdepth 3 ...` directory tree

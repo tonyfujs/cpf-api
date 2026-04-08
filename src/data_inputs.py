@@ -4,7 +4,7 @@ data_inputs.py
 Layer 1 – Static catalogue and data loaders.
 
 Only the 'Data' and 'Ref' sheets are used as inputs.
-Everything else is computed from those two sheets in analysis.py.
+Everything else is computed from those two sheets in analysis2.py.
 
 Exports
 -------
@@ -363,7 +363,7 @@ def load_indicator_selection(filepath: str | Path) -> list[str]:
 def load_aggregation_exclusions(filepath: str | Path) -> set[str]:
     """
     Load a YAML file that lists indicator short_names to exclude from
-    sector-level aggregate calculations (bar_chart_sector_means).
+    sector-level aggregate calculations (percentile_rank_sector_mean).
 
     The YAML structure mirrors indicators.yaml:
         Climate change:
