@@ -8,5 +8,15 @@
         "title": "cpf-api-DEV",
         "app_mode": "python-fastapi",
         "app_store_version": 1
+    },
+    "https://w0lxdrconn01.worldbank.org": {
+        "server_url": "https://w0lxdrconn01.worldbank.org",
+        "filename": "C:\\WBG\\wb-projects\\cross-support\\posit-connect-cpf\\cpf-api",
+        "app_url": "https://w0lxdrconn01.worldbank.org/content/677e8185-f447-49fd-b322-290f427ce065/",
+        "app_id": "1403",
+        "app_guid": "677e8185-f447-49fd-b322-290f427ce065",
+        "title": "cpf-api",
+        "app_mode": "python-fastapi",
+        "app_store_version": 1
     }
 }

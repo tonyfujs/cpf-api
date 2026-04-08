@@ -2,8 +2,8 @@
 '$schema' = 'https://cdn.posit.co/publisher/schemas/posit-publishing-record-schema-v3.json'
 server_type = 'connect'
 server_url = 'https://w0lxdrconn01.worldbank.org'
-client_version = '1.36.0'
-created_at = ''
+client_version = '1.37.4'
+created_at = '2026-03-31T10:13:19+02:00'
 dismissed_at = ''
 type = 'python-fastapi'
 configuration_name = 'cpf-api-LAHU'
@@ -11,24 +11,27 @@ id = '677e8185-f447-49fd-b322-290f427ce065'
 dashboard_url = 'https://w0lxdrconn01.worldbank.org/connect/#/apps/677e8185-f447-49fd-b322-290f427ce065'
 direct_url = 'https://w0lxdrconn01.worldbank.org/content/677e8185-f447-49fd-b322-290f427ce065/'
 logs_url = 'https://w0lxdrconn01.worldbank.org/connect/#/apps/677e8185-f447-49fd-b322-290f427ce065/logs'
-deployed_at = '2026-03-24T11:42:04+01:00'
-bundle_id = '18929'
-bundle_url = 'https://w0lxdrconn01.worldbank.org/__api__/v1/content/677e8185-f447-49fd-b322-290f427ce065/bundles/18929/download'
+deployed_at = '2026-04-02T15:22:06+02:00'
+bundle_id = '20680'
+bundle_url = 'https://w0lxdrconn01.worldbank.org/__api__/v1/content/677e8185-f447-49fd-b322-290f427ce065/bundles/20680/download'
 files = [
   '.posit/publish/cpf-api-LAHU.toml',
   '.posit/publish/deployments/deployment-MFAC.toml',
   'aggregation_exclusions.yaml',
   'indicators.yaml',
-  'inputs/GRID_Master_Yemen_U3.xlsx',
+  'inputs/GRID_Master_Planet.xlsx',
+  'inputs/indicator_catalogue.csv',
   'main.py',
   'pyproject.toml',
   'requirements.txt',
   'src/__init__.py',
   'src/analysis.py',
+  'src/analysis2.py',
   'src/data_inputs.py',
   'src/dev.py',
   'src/example_usage.py',
-  'src/utils.py'
+  'src/utils.py',
+  'src/utils2.py'
 ]
 requirements = [
   "fastapi>=0.111\r",
@@ -49,7 +52,6 @@ files = [
   '/requirements.txt',
   '/.posit/publish/cpf-api-LAHU.toml',
   '/.posit/publish/deployments/deployment-MFAC.toml',
-  '/inputs/GRID_Master_Yemen_U3.xlsx',
   '/src/__init__.py',
   '/src/analysis.py',
   '/src/data_inputs.py',
@@ -58,7 +60,9 @@ files = [
   '/indicators.yaml',
   '/src',
   '/pyproject.toml',
-  '/aggregation_exclusions.yaml'
+  '/aggregation_exclusions.yaml',
+  '/inputs/indicator_catalogue.csv',
+  '/inputs/GRID_Master_Planet.xlsx'
 ]
 title = 'cpf-api'
 
