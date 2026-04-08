@@ -21,6 +21,7 @@ from src.data_inputs import (
     REGION_FULL_TO_ABBREV,
     VALID_INCOME_GROUPS,
     VALID_REGIONS,
+    _attach_classification_codes,
     _INDICATOR_SHORT_CANONICAL,
     build_indicator_metadata,
     load_aggregation_exclusions,
@@ -484,9 +485,6 @@ def test_load_country_reference_returns_expected_columns_and_inner_join(use_fixt
 # ===================================================================
 # _attach_classification_codes
 # ===================================================================
-
-from src.data_inputs import _attach_classification_codes
-
 
 def _make_ref():
     return pd.DataFrame([
