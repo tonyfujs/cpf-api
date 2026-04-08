@@ -1,7 +1,7 @@
 """
-utils2.py
-=========
-Layer 2.5 – v2 orchestration helpers.
+benchmarking.py
+===============
+Layer 2.5 – peer-group benchmarking helpers.
 
 Higher-level pure functions that compose primitives from utils.py.
 No file I/O, no global state.

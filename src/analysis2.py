@@ -31,7 +31,7 @@ from src.utils import (
     get_best_year_for_indicator,
     get_country_classification,
 )
-from src.utils2 import (
+from src.benchmarking import (
     classify_relative_performance,
     compute_all_group_mean_percentiles,
     compute_benchmark_score,

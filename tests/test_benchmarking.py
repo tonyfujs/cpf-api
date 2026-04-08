@@ -1,5 +1,5 @@
 """
-Tests for src/utils2.py — v2 orchestration helpers.
+Tests for src/benchmarking.py — peer-group benchmarking helpers.
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from src.utils import YEAR_SENTINEL
-from src.utils2 import (
+from src.benchmarking import (
     build_global_percentile_rank_table,
     classify_relative_performance,
     compute_all_group_mean_percentiles,
