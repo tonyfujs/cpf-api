@@ -4,7 +4,7 @@ data_inputs.py
 Layer 1 – Static catalogue and data loaders.
 
 Only the 'Data' and 'Ref' sheets are used as inputs.
-Everything else is computed from those two sheets in analysis2.py.
+Everything else is computed from those two sheets in analysis.py.
 
 Exports
 -------
@@ -61,7 +61,7 @@ def load_indicator_catalogue(filepath: str | Path = CATALOGUE_PATH) -> list[dict
 
 
 def build_indicator_metadata() -> dict[str, dict]:
-    """Build the v2 indicator metadata dict from INDICATOR_CATALOGUE."""
+    """Build the indicator metadata dict from INDICATOR_CATALOGUE."""
     return {
         ind["short_name"]: {
             "direction": ind["direction"],
