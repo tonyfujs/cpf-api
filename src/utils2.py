@@ -50,7 +50,7 @@ def resolve_country_window(
     built from per-country post-2010 averages.
     Otherwise a single-year slice is used.
 
-    pool_df columns: country_code, value, region, income_group.
+    pool_df columns: country_code, value, region_code, income_group_code.
     """
     if country_year is None:
         return None, pd.DataFrame()
@@ -71,8 +71,8 @@ def resolve_country_window(
         .groupby("country_code")
         .agg(
             value=("value", "mean"),
-            region=("region", "first"),
-            income_group=("income_group", "first"),
+            region_code=("region_code", "first"),
+            income_group_code=("income_group_code", "first"),
         )
         .reset_index()
         .dropna(subset=["value"])
@@ -124,8 +124,7 @@ def compute_all_group_mean_percentiles(
     all_values: pd.Series,
     group_labels_df: pd.DataFrame,
     direction: str,
-    region: str,
-    region_abbrev: str,
+    region_code: str,
 ) -> dict[str, float | None]:
     """
     Compute mean percentile ranks for all 4 income groups + focal country's region.
@@ -135,28 +134,28 @@ def compute_all_group_mean_percentiles(
 
     Parameters
     ----------
-    all_values       : Series of raw indicator values (indexed by country)
-    group_labels_df  : DataFrame with columns income_group, region (indexed by country)
+    all_values       : Series of raw indicator values (indexed by country_code)
+    group_labels_df  : DataFrame with columns income_group_code, region_code
+                       (indexed by country_code)
     direction        : "higher_is_better" or "lower_is_better"
-    region           : full region name for the focal country
-    region_abbrev    : abbreviation for the region column key
+    region_code      : focal country's region code (e.g. "LCN")
 
     The "Not classified" income group (INX) is intentionally excluded — it is
     not a meaningful peer set, so no ``mean_pr_INX`` key appears in the result.
 
     Returns
     -------
-    dict like {"mean_pr_HIC": 0.45, ..., "mean_pr_R1": 0.58}. None for empty groups.
+    dict like {"mean_pr_HIC": 0.45, ..., "mean_pr_LCN": 0.58}. None for empty groups.
     """
     result = {}
 
-    for abbrev, label in INCOME_GROUP_ABBREV.items():
+    for abbrev in INCOME_GROUP_ABBREV.keys():
         if abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
             continue
         mean_pr = group_mean_percentile(
             all_values,
-            group_labels_df["income_group"],
-            label,
+            group_labels_df["income_group_code"],
+            abbrev,
             direction,
         )
         result[f"mean_pr_{abbrev}"] = mean_pr
@@ -164,11 +163,11 @@ def compute_all_group_mean_percentiles(
     # Focal country's region
     region_mean = group_mean_percentile(
         all_values,
-        group_labels_df["region"],
-        region,
+        group_labels_df["region_code"],
+        region_code,
         direction,
     )
-    result[f"mean_pr_{region_abbrev}"] = region_mean
+    result[f"mean_pr_{region_code}"] = region_mean
 
     return result
 

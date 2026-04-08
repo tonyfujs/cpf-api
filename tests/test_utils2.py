@@ -47,8 +47,8 @@ class TestResolveCountryWindow:
 
     def test_pool_has_group_labels(self, sample_data):
         _, pool = resolve_country_window(sample_data, "AAA", "cereal_yield", 2018)
-        assert "region" in pool.columns
-        assert "income_group" in pool.columns
+        assert "region_code" in pool.columns
+        assert "income_group_code" in pool.columns
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -105,8 +105,8 @@ class TestComputeAllGroupMeanPercentiles:
         all_values = pd.Series([10.0, 20.0, 30.0, 40.0], index=["A", "B", "C", "D"])
         group_labels_df = pd.DataFrame(
             {
-                "income_group": ["High income", "High income", "Low income", "Low income"],
-                "region": ["Region1", "Region1", "Region2", "Region2"],
+                "income_group_code": ["HIC", "HIC", "LIC", "LIC"],
+                "region_code": ["R01", "R01", "R02", "R02"],
             },
             index=["A", "B", "C", "D"],
         )
@@ -115,16 +115,16 @@ class TestComputeAllGroupMeanPercentiles:
     def test_returns_dict_with_expected_keys(self):
         all_values, group_labels_df = self._make_inputs()
         result = compute_all_group_mean_percentiles(
-            all_values, group_labels_df, "higher_is_better", "Region1", "R1"
+            all_values, group_labels_df, "higher_is_better", "R01"
         )
-        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_R1"}
+        expected_keys = {"mean_pr_HIC", "mean_pr_LIC", "mean_pr_LMC", "mean_pr_UMC", "mean_pr_R01"}
         assert set(result.keys()) == expected_keys
         assert "mean_pr_INX" not in result
 
     def test_missing_group_returns_none(self):
         all_values, group_labels_df = self._make_inputs()
         result = compute_all_group_mean_percentiles(
-            all_values, group_labels_df, "higher_is_better", "Region1", "R1"
+            all_values, group_labels_df, "higher_is_better", "R01"
         )
         # No UMC or LMC countries in fixture
         assert result["mean_pr_UMC"] is None
@@ -137,16 +137,13 @@ class TestComputeAllGroupMeanPercentiles:
         )
         group_labels_df = pd.DataFrame(
             {
-                "income_group": [
-                    "High income", "High income", "Low income",
-                    "Not classified", "Not classified",
-                ],
-                "region": ["Region1"] * 5,
+                "income_group_code": ["HIC", "HIC", "LIC", "INX", "INX"],
+                "region_code": ["R01"] * 5,
             },
             index=["A", "B", "C", "D", "E"],
         )
         result = compute_all_group_mean_percentiles(
-            all_values, group_labels_df, "higher_is_better", "Region1", "R1"
+            all_values, group_labels_df, "higher_is_better", "R01"
         )
         assert "mean_pr_INX" not in result
         # Other groups still compute normally
@@ -158,7 +155,7 @@ class TestComputeAllGroupMeanPercentiles:
         # PR of 15 in [10,20,30,40]: count(< 15) = 1 → 1/3 ≈ 0.333
         all_values, group_labels_df = self._make_inputs()
         result = compute_all_group_mean_percentiles(
-            all_values, group_labels_df, "higher_is_better", "Region1", "R1"
+            all_values, group_labels_df, "higher_is_better", "R01"
         )
         assert result["mean_pr_HIC"] == pytest.approx(1.0 / 3.0, abs=1e-9)
 
@@ -166,7 +163,7 @@ class TestComputeAllGroupMeanPercentiles:
         # Same mean=15, lower_is_better → 1 - 1/3 = 2/3
         all_values, group_labels_df = self._make_inputs()
         result = compute_all_group_mean_percentiles(
-            all_values, group_labels_df, "lower_is_better", "Region1", "R1"
+            all_values, group_labels_df, "lower_is_better", "R01"
         )
         assert result["mean_pr_HIC"] == pytest.approx(2.0 / 3.0, abs=1e-9)
 

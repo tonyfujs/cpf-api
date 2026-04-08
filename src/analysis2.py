@@ -21,9 +21,7 @@ import numpy as np
 import pandas as pd
 
 from src.data_inputs import (
-    INCOME_GROUP_FULL_TO_ABBREV,
     INDICATOR_DIRECTION,
-    REGION_FULL_TO_ABBREV,
     UNCLASSIFIED_INCOME_GROUP_CODE,
 )
 from src.utils import (
@@ -58,8 +56,8 @@ def _to_df(rows: list[dict], sort_cols: list[str]) -> pd.DataFrame:
 
 def _build_sector_means_v2(
     df_pr: pd.DataFrame,
-    region_abbrev: str,
-    income_group_abbrev: str,
+    region_code: str,
+    income_group_code: str,
     aggregation_exclusions: set[str],
 ) -> pd.DataFrame:
     """
@@ -79,7 +77,7 @@ def _build_sector_means_v2(
 
     pr_cols = [
         "mean_pr_HIC", "mean_pr_LMC", "mean_pr_UMC",
-        "mean_pr_LIC", f"mean_pr_{region_abbrev}", "country_pr",
+        "mean_pr_LIC", f"mean_pr_{region_code}", "country_pr",
     ]
 
     sector_rows: list[dict] = []
@@ -103,11 +101,11 @@ def _build_sector_means_v2(
                     sub_means.append(float(vals.mean()))
             row[col] = round(float(np.mean(sub_means) * 100), 2) if sub_means else None
 
-        row["income_group"] = income_group_abbrev
+        row["income_group"] = income_group_code
         row["country_relative_performance"] = classify_relative_performance(
             row.get("country_pr"),
-            row.get(f"mean_pr_{region_abbrev}"),
-            row.get(f"mean_pr_{income_group_abbrev}"),
+            row.get(f"mean_pr_{region_code}"),
+            row.get(f"mean_pr_{income_group_code}"),
         )
 
         sector_rows.append(row)
@@ -144,10 +142,8 @@ def preprocess_data_v2(
 
     # ── Step 1: Classification ─────────────────────────────────────────────
     classification = get_country_classification(ref, country_code)
-    region = classification["region"]
-    income_group = classification["income_group"]
-    region_abbrev = REGION_FULL_TO_ABBREV.get(region, "REGION")
-    income_group_abbrev = INCOME_GROUP_FULL_TO_ABBREV.get(income_group, "IG")
+    region_code = classification["region_code"]
+    income_group_code = classification["income_group_code"]
 
     # ── Step 2: Build "values" ─────────────────────────────────────────────
     values_rows: list[dict] = []
@@ -164,17 +160,21 @@ def preprocess_data_v2(
 
         # Group mean for income_group. INX (Not classified) is never used as
         # a peer set, so when the focal country is INX the field is None.
-        if income_group_abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+        if income_group_code == UNCLASSIFIED_INCOME_GROUP_CODE:
             group_mean_ig = None
         elif not pool_df.empty:
-            ig_vals = pool_df.loc[pool_df["income_group"] == income_group, "value"].dropna()
+            ig_vals = pool_df.loc[
+                pool_df["income_group_code"] == income_group_code, "value"
+            ].dropna()
             group_mean_ig = round(float(ig_vals.mean()), 6) if not ig_vals.empty else None
         else:
             group_mean_ig = None
 
         # Group mean for region
         if not pool_df.empty:
-            reg_vals = pool_df.loc[pool_df["region"] == region, "value"].dropna()
+            reg_vals = pool_df.loc[
+                pool_df["region_code"] == region_code, "value"
+            ].dropna()
             group_mean_reg = round(float(reg_vals.mean()), 6) if not reg_vals.empty else None
         else:
             group_mean_reg = None
@@ -231,7 +231,7 @@ def preprocess_data_v2(
                 (data["indicator_short"] == ind) & (data["year"] == cby)
             ]
         pr_with_groups = ind_slice.set_index("country_code").join(
-            ind_year_data[["country_code", "income_group", "region"]]
+            ind_year_data[["country_code", "income_group_code", "region_code"]]
             .drop_duplicates(subset=["country_code"])
             .set_index("country_code"),
             how="left",
@@ -240,10 +240,9 @@ def preprocess_data_v2(
         # Compute group-mean PRs
         group_prs = compute_all_group_mean_percentiles(
             pr_with_groups["value"],
-            pr_with_groups[["income_group", "region"]],
+            pr_with_groups[["income_group_code", "region_code"]],
             meta["direction"],
-            region,
-            region_abbrev,
+            region_code,
         )
         # Round group PR values
         group_prs_rounded = {
@@ -265,7 +264,9 @@ def preprocess_data_v2(
 
     # ── Step 4: Build "percentile_rank_sector_mean" ────────────────────────
     df_pr = _to_df(pr_rows, ["sector", "indicator_short"])
-    df_sector_means = _build_sector_means_v2(df_pr, region_abbrev, income_group_abbrev, aggregation_exclusions)
+    df_sector_means = _build_sector_means_v2(
+        df_pr, region_code, income_group_code, aggregation_exclusions
+    )
 
     # ── Step 5: Build "distance" ───────────────────────────────────────────
     distance_rows: list[dict] = []
@@ -277,15 +278,15 @@ def preprocess_data_v2(
             if bench_type == "income_group":
                 # INX (Not classified) is never used as a peer set: emit the
                 # row with score=None to keep the schema uniform across countries.
-                if income_group_abbrev == UNCLASSIFIED_INCOME_GROUP_CODE:
+                if income_group_code == UNCLASSIFIED_INCOME_GROUP_CODE:
                     score = None
                 else:
                     score = compute_benchmark_score(
-                        pool_df, country_val, "income_group", income_group, meta["direction"],
+                        pool_df, country_val, "income_group_code", income_group_code, meta["direction"],
                     )
             else:
                 score = compute_benchmark_score(
-                    pool_df, country_val, "region", region, meta["direction"],
+                    pool_df, country_val, "region_code", region_code, meta["direction"],
                 )
 
             distance_rows.append({

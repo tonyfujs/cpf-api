@@ -26,19 +26,19 @@ def sample_data():
     """
     rows = [
         # cereal_yield: 3 countries in 2018, 2 in 2015
-        ("Agriculture", "Cereal yield", "cereal_yield", "AAA", "Alpha", 2018, 10.0, "Region1", "High income"),
-        ("Agriculture", "Cereal yield", "cereal_yield", "BBB", "Beta",  2018, 20.0, "Region1", "Low income"),
-        ("Agriculture", "Cereal yield", "cereal_yield", "CCC", "Gamma", 2018, 30.0, "Region2", "Low income"),
-        ("Agriculture", "Cereal yield", "cereal_yield", "AAA", "Alpha", 2015, 8.0,  "Region1", "High income"),
-        ("Agriculture", "Cereal yield", "cereal_yield", "BBB", "Beta",  2015, 18.0, "Region1", "Low income"),
+        ("Agriculture", "Cereal yield", "cereal_yield", "AAA", "Alpha", 2018, 10.0, "R01", "HIC"),
+        ("Agriculture", "Cereal yield", "cereal_yield", "BBB", "Beta",  2018, 20.0, "R01", "LIC"),
+        ("Agriculture", "Cereal yield", "cereal_yield", "CCC", "Gamma", 2018, 30.0, "R02", "LIC"),
+        ("Agriculture", "Cereal yield", "cereal_yield", "AAA", "Alpha", 2015, 8.0,  "R01", "HIC"),
+        ("Agriculture", "Cereal yield", "cereal_yield", "BBB", "Beta",  2015, 18.0, "R01", "LIC"),
         # water_stress: 3 countries in 2019
-        ("Water", "Water stress", "water_stress_withdrawal_ratio", "AAA", "Alpha", 2019, 5.0,  "Region1", "High income"),
-        ("Water", "Water stress", "water_stress_withdrawal_ratio", "BBB", "Beta",  2019, 15.0, "Region1", "Low income"),
-        ("Water", "Water stress", "water_stress_withdrawal_ratio", "CCC", "Gamma", 2019, 25.0, "Region2", "Low income"),
+        ("Water", "Water stress", "water_stress_withdrawal_ratio", "AAA", "Alpha", 2019, 5.0,  "R01", "HIC"),
+        ("Water", "Water stress", "water_stress_withdrawal_ratio", "BBB", "Beta",  2019, 15.0, "R01", "LIC"),
+        ("Water", "Water stress", "water_stress_withdrawal_ratio", "CCC", "Gamma", 2019, 25.0, "R02", "LIC"),
     ]
     return pd.DataFrame(rows, columns=[
         "sector", "indicator", "indicator_short", "country_code",
-        "country", "year", "value", "region", "income_group",
+        "country", "year", "value", "region_code", "income_group_code",
     ])
 
 
@@ -46,9 +46,15 @@ def sample_data():
 def sample_ref():
     """Minimal reference DataFrame matching load_country_reference() schema."""
     return pd.DataFrame([
-        {"country_code": "AAA", "country_name": "Alpha", "region": "Region1", "income_group": "High income"},
-        {"country_code": "BBB", "country_name": "Beta",  "region": "Region1", "income_group": "Low income"},
-        {"country_code": "CCC", "country_name": "Gamma", "region": "Region2", "income_group": "Low income"},
+        {"country_code": "AAA", "country_name": "Alpha",
+         "region_code": "R01", "region": "Region1",
+         "income_group_code": "HIC", "income_group": "High income"},
+        {"country_code": "BBB", "country_name": "Beta",
+         "region_code": "R01", "region": "Region1",
+         "income_group_code": "LIC", "income_group": "Low income"},
+        {"country_code": "CCC", "country_name": "Gamma",
+         "region_code": "R02", "region": "Region2",
+         "income_group_code": "LIC", "income_group": "Low income"},
     ])
 
 
@@ -71,34 +77,34 @@ def analysis_data():
     rows = [
         # cereal_yield (Agriculture, higher_is_better) — 4 countries, 2 years
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+         "PER", "Peru", 2018, 4000.0, "LCN", "UMC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
+         "KEN", "Kenya", 2018, 1500.0, "SSF", "LIC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
+         "COL", "Colombia", 2018, 4500.0, "LCN", "UMC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
+         "TZA", "Tanzania", 2018, 1200.0, "SSF", "LIC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "PER", "Peru", 2015, 3800.0, "Latin America & Caribbean", "Upper middle income"),
+         "PER", "Peru", 2015, 3800.0, "LCN", "UMC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "KEN", "Kenya", 2015, 1400.0, "Sub-Saharan Africa", "Low income"),
+         "KEN", "Kenya", 2015, 1400.0, "SSF", "LIC"),
         # water_stress_withdrawal_ratio (Water, lower_is_better) — 4 countries, 1 year
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "PER", "Peru", 2019, 1.5, "Latin America & Caribbean", "Upper middle income"),
+         "PER", "Peru", 2019, 1.5, "LCN", "UMC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "KEN", "Kenya", 2019, 8.0, "Sub-Saharan Africa", "Low income"),
+         "KEN", "Kenya", 2019, 8.0, "SSF", "LIC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "COL", "Colombia", 2019, 1.0, "Latin America & Caribbean", "Upper middle income"),
+         "COL", "Colombia", 2019, 1.0, "LCN", "UMC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "TZA", "Tanzania", 2019, 6.0, "Sub-Saharan Africa", "Low income"),
+         "TZA", "Tanzania", 2019, 6.0, "SSF", "LIC"),
     ]
     return pd.DataFrame(rows, columns=[
         "sector", "indicator", "indicator_short", "country_code",
-        "country", "year", "value", "region", "income_group",
+        "country", "year", "value", "region_code", "income_group_code",
     ])
 
 
@@ -107,13 +113,17 @@ def analysis_ref():
     """Reference table with real region/income_group names for 4 countries."""
     return pd.DataFrame([
         {"country_code": "PER", "country_name": "Peru",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+         "region_code": "LCN", "region": "Latin America & Caribbean",
+         "income_group_code": "UMC", "income_group": "Upper middle income"},
         {"country_code": "KEN", "country_name": "Kenya",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+         "region_code": "SSF", "region": "Sub-Saharan Africa",
+         "income_group_code": "LIC", "income_group": "Low income"},
         {"country_code": "COL", "country_name": "Colombia",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+         "region_code": "LCN", "region": "Latin America & Caribbean",
+         "income_group_code": "UMC", "income_group": "Upper middle income"},
         {"country_code": "TZA", "country_name": "Tanzania",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+         "region_code": "SSF", "region": "Sub-Saharan Africa",
+         "income_group_code": "LIC", "income_group": "Low income"},
     ])
 
 
@@ -127,35 +137,35 @@ def analysis_data_with_inx():
     rows = [
         # cereal_yield (Agriculture, higher_is_better)
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "PER", "Peru", 2018, 4000.0, "Latin America & Caribbean", "Upper middle income"),
+         "PER", "Peru", 2018, 4000.0, "LCN", "UMC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "KEN", "Kenya", 2018, 1500.0, "Sub-Saharan Africa", "Low income"),
+         "KEN", "Kenya", 2018, 1500.0, "SSF", "LIC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "COL", "Colombia", 2018, 4500.0, "Latin America & Caribbean", "Upper middle income"),
+         "COL", "Colombia", 2018, 4500.0, "LCN", "UMC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "TZA", "Tanzania", 2018, 1200.0, "Sub-Saharan Africa", "Low income"),
+         "TZA", "Tanzania", 2018, 1200.0, "SSF", "LIC"),
         ("Agriculture", "Cereal yield (kg per hectare)", "cereal_yield",
-         "ETH", "Ethiopia", 2018, 2500.0, "Sub-Saharan Africa", "Not classified"),
+         "ETH", "Ethiopia", 2018, 2500.0, "SSF", "INX"),
         # water_stress_withdrawal_ratio (Water, lower_is_better)
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "PER", "Peru", 2019, 1.5, "Latin America & Caribbean", "Upper middle income"),
+         "PER", "Peru", 2019, 1.5, "LCN", "UMC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "KEN", "Kenya", 2019, 8.0, "Sub-Saharan Africa", "Low income"),
+         "KEN", "Kenya", 2019, 8.0, "SSF", "LIC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "COL", "Colombia", 2019, 1.0, "Latin America & Caribbean", "Upper middle income"),
+         "COL", "Colombia", 2019, 1.0, "LCN", "UMC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "TZA", "Tanzania", 2019, 6.0, "Sub-Saharan Africa", "Low income"),
+         "TZA", "Tanzania", 2019, 6.0, "SSF", "LIC"),
         ("Water", "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
          "water_stress_withdrawal_ratio",
-         "ETH", "Ethiopia", 2019, 4.0, "Sub-Saharan Africa", "Not classified"),
+         "ETH", "Ethiopia", 2019, 4.0, "SSF", "INX"),
     ]
     return pd.DataFrame(rows, columns=[
         "sector", "indicator", "indicator_short", "country_code",
-        "country", "year", "value", "region", "income_group",
+        "country", "year", "value", "region_code", "income_group_code",
     ])
 
 
@@ -164,15 +174,20 @@ def analysis_ref_with_inx():
     """Reference table including ETH (Ethiopia) as an INX-classified country."""
     return pd.DataFrame([
         {"country_code": "PER", "country_name": "Peru",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+         "region_code": "LCN", "region": "Latin America & Caribbean",
+         "income_group_code": "UMC", "income_group": "Upper middle income"},
         {"country_code": "KEN", "country_name": "Kenya",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+         "region_code": "SSF", "region": "Sub-Saharan Africa",
+         "income_group_code": "LIC", "income_group": "Low income"},
         {"country_code": "COL", "country_name": "Colombia",
-         "region": "Latin America & Caribbean", "income_group": "Upper middle income"},
+         "region_code": "LCN", "region": "Latin America & Caribbean",
+         "income_group_code": "UMC", "income_group": "Upper middle income"},
         {"country_code": "TZA", "country_name": "Tanzania",
-         "region": "Sub-Saharan Africa", "income_group": "Low income"},
+         "region_code": "SSF", "region": "Sub-Saharan Africa",
+         "income_group_code": "LIC", "income_group": "Low income"},
         {"country_code": "ETH", "country_name": "Ethiopia",
-         "region": "Sub-Saharan Africa", "income_group": "Not classified"},
+         "region_code": "SSF", "region": "Sub-Saharan Africa",
+         "income_group_code": "INX", "income_group": "Not classified"},
     ])
 
 
