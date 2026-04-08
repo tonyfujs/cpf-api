@@ -31,7 +31,7 @@ from src.data_inputs import (
     load_data,
     load_indicator_selection,
 )
-from src.analysis2 import preprocess_data_v2
+from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
 # App & data loading
@@ -103,7 +103,7 @@ def get_data(
     if country not in available:
         raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
     try:
-        result = preprocess_data_v2(
+        result = preprocess_data(
             _data, _ref, country_code=country, indicators=_indicators,
             indicator_metadata=_indicator_metadata, aggregation_exclusions=_aggregation_exclusions,
         )

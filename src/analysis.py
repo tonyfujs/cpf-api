@@ -1,12 +1,12 @@
 """
-analysis2.py
-============
-Layer 3 – v2 orchestration function.
+analysis.py
+===========
+Layer 3 – orchestration function.
 
 Single entry point
 ------------------
-    preprocess_data_v2(data, ref, country_code, indicators,
-                       indicator_metadata, aggregation_exclusions)
+    preprocess_data(data, ref, country_code, indicators,
+                    indicator_metadata, aggregation_exclusions)
 
 Returns a dict of four DataFrames:
     "values"                     — country value + group means at country best year
@@ -54,7 +54,7 @@ def _to_df(rows: list[dict], sort_cols: list[str]) -> pd.DataFrame:
     )
 
 
-def _build_sector_means_v2(
+def _build_sector_means(
     df_pr: pd.DataFrame,
     region_code: str,
     income_group_code: str,
@@ -116,10 +116,10 @@ def _build_sector_means_v2(
 
 
 # ---------------------------------------------------------------------------
-# Main v2 orchestration
+# Main orchestration
 # ---------------------------------------------------------------------------
 
-def preprocess_data_v2(
+def preprocess_data(
     data: pd.DataFrame,
     ref: pd.DataFrame,
     country_code: str,
@@ -128,7 +128,7 @@ def preprocess_data_v2(
     aggregation_exclusions: set[str],
 ) -> dict[str, pd.DataFrame]:
     """
-    Run the full v2 analysis for one country.
+    Run the full analysis for one country.
 
     Returns dict with keys: "values", "percentile_rank",
     "percentile_rank_sector_mean", "distance".
@@ -264,7 +264,7 @@ def preprocess_data_v2(
 
     # ── Step 4: Build "percentile_rank_sector_mean" ────────────────────────
     df_pr = _to_df(pr_rows, ["sector", "indicator_short"])
-    df_sector_means = _build_sector_means_v2(
+    df_sector_means = _build_sector_means(
         df_pr, region_code, income_group_code, aggregation_exclusions
     )
 

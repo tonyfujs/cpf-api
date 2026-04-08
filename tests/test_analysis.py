@@ -1,11 +1,11 @@
-"""Tests for src/analysis2.py — preprocess_data_v2 orchestration."""
+"""Tests for src/analysis.py — preprocess_data orchestration."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import src.utils
-from src.analysis2 import preprocess_data_v2
+from src.analysis import preprocess_data
 
 
 # ---------------------------------------------------------------------------
@@ -24,7 +24,7 @@ def _low_country_threshold(monkeypatch):
 
 
 def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
-    """Convenience wrapper that calls preprocess_data_v2 with defaults."""
+    """Convenience wrapper that calls preprocess_data with defaults."""
     kwargs = dict(
         data=analysis_data,
         ref=analysis_ref,
@@ -34,14 +34,14 @@ def _run(analysis_data, analysis_ref, indicator_metadata, **overrides):
         aggregation_exclusions=set(),
     )
     kwargs.update(overrides)
-    return preprocess_data_v2(**kwargs)
+    return preprocess_data(**kwargs)
 
 
 # ---------------------------------------------------------------------------
-# TestPreprocessDataV2Keys
+# TestPreprocessDataKeys
 # ---------------------------------------------------------------------------
 
-class TestPreprocessDataV2Validation:
+class TestPreprocessDataValidation:
 
     def test_unknown_indicator_raises(self, analysis_data, analysis_ref, indicator_metadata):
         with pytest.raises(ValueError, match="Indicators not found in data"):
@@ -58,7 +58,7 @@ class TestPreprocessDataV2Validation:
             )
 
 
-class TestPreprocessDataV2Keys:
+class TestPreprocessDataKeys:
     def test_returns_four_keys(self, analysis_data, analysis_ref, indicator_metadata):
         result = _run(analysis_data, analysis_ref, indicator_metadata)
         assert set(result.keys()) == {
@@ -210,7 +210,7 @@ class TestInxExclusion:
     """
 
     def _run_inx(self, data, ref, indicator_metadata, country_code):
-        return preprocess_data_v2(
+        return preprocess_data(
             data=data,
             ref=ref,
             country_code=country_code,
