@@ -353,11 +353,11 @@ class TestGroupMeanPercentile:
 class TestGetCountryClassification:
 
     def test_known_country(self, sample_ref):
-        result = get_country_classification(sample_ref, "AAA")
+        result = get_country_classification(sample_ref, "AAA", fields=["region", "income_group"])
         assert result == {"region": "Region1", "income_group": "High income"}
 
     def test_unknown_country(self, sample_ref):
-        result = get_country_classification(sample_ref, "ZZZ")
+        result = get_country_classification(sample_ref, "ZZZ", fields=["region", "income_group"])
         assert result == {"region": None, "income_group": None}
 
 
@@ -490,9 +490,47 @@ class TestBuildPercentileRankTable:
 
 class TestGetCountryClassificationFields:
 
-    def test_default_fields(self, sample_ref):
-        """No fields argument → returns region and income_group (backward compat)."""
-        result = get_country_classification(sample_ref, "AAA")
+    def test_default_fields_returns_codes(self):
+        """No fields argument → returns region_code and income_group_code."""
+        ref_with_codes = pd.DataFrame([
+            {
+                "country_code": "AAA",
+                "country_name": "Alpha",
+                "region": "Region1",
+                "income_group": "High income",
+                "region_code": "R1C",
+                "income_group_code": "HIC",
+            },
+            {
+                "country_code": "BBB",
+                "country_name": "Beta",
+                "region": "Region1",
+                "income_group": "Low income",
+                "region_code": "R1C",
+                "income_group_code": "LIC",
+            },
+        ])
+        result = get_country_classification(ref_with_codes, "AAA")
+        assert result == {"region_code": "R1C", "income_group_code": "HIC"}
+
+    def test_default_fields_unknown_country_returns_codes(self):
+        """Unknown country with default fields → None values keyed by code columns."""
+        ref_with_codes = pd.DataFrame([
+            {
+                "country_code": "AAA",
+                "country_name": "Alpha",
+                "region": "Region1",
+                "income_group": "High income",
+                "region_code": "R1C",
+                "income_group_code": "HIC",
+            },
+        ])
+        result = get_country_classification(ref_with_codes, "ZZZ")
+        assert result == {"region_code": None, "income_group_code": None}
+
+    def test_explicit_name_fields_still_work(self, sample_ref):
+        """Passing fields=[...] explicitly still extracts name columns correctly."""
+        result = get_country_classification(sample_ref, "AAA", fields=["region", "income_group"])
         assert result == {"region": "Region1", "income_group": "High income"}
 
     def test_custom_fields(self, sample_ref):

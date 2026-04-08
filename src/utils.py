@@ -258,12 +258,13 @@ def get_country_classification(
 
     Parameters
     ----------
-    fields : columns to extract. Defaults to ["region", "income_group"].
+    fields : columns to extract from ref. Defaults to
+             ["region_code", "income_group_code"].
 
     Returns dict with requested fields, or None values if country not found.
     """
     if fields is None:
-        fields = ["region", "income_group"]
+        fields = ["region_code", "income_group_code"]
     row = ref[ref["country_code"] == country_code]
     if row.empty:
         return {f: None for f in fields}
