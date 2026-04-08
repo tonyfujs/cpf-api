@@ -23,7 +23,7 @@ VALID_INCOME_GROUPS  : list of valid income-group strings
 INCOME_GROUP_ABBREV  : {abbrev: full_name}  e.g. {"UMC": "Upper middle income"}
 REGION_ABBREV        : {abbrev: full_name}  e.g. {"LCN": "Latin America & Caribbean"}
 
-load_raw_data(filepath)         → tidy DataFrame from 'Data' sheet
+load_raw_data(filepath, ref)    → tidy DataFrame with region_code/income_group_code merged from ref
 load_country_reference()        → country lookup DataFrame from 'Ref' sheet
 load_data(filepath)             → dict{"data": ..., "ref": ...}
 """
@@ -244,13 +244,14 @@ def _attach_classification_codes(
 
 
 # Data sheet loader
-def load_raw_data(filepath: str | Path) -> pd.DataFrame:
+def load_raw_data(filepath: str | Path, ref: pd.DataFrame) -> pd.DataFrame:
     """
-    Load indicator observations from the 'Data' sheet.
+    Load indicator observations from the 'Data' sheet and attach
+    region_code / income_group_code from the country reference table.
 
     Returns a tidy DataFrame with columns:
         sector, indicator, indicator_short, country_code, country,
-        year, value, region, income_group
+        year, value, region_code, income_group_code
 
     The ``indicator_short`` column is normalised to match the canonical
     casing from the indicator catalogue so look-ups are consistent.
@@ -268,6 +269,7 @@ def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     df["indicator_short"] = df["indicator_short"].map(
         lambda x: _INDICATOR_SHORT_CANONICAL.get(str(x).lower(), x)
     )
+    df = _attach_classification_codes(df, ref)
     # TODO: investigate whether dropna is needed here — see QUESTIONS.md §best_year_global
     return df.reset_index(drop=True)
 
@@ -420,8 +422,9 @@ def load_data(filepath: str | Path) -> dict:
     -------
     {"data": <raw observations DataFrame>, "ref": <country reference DataFrame>}
     """
+    ref = load_country_reference()
     return {
-        "data": load_raw_data(filepath),
-        "ref":  load_country_reference(),
+        "data": load_raw_data(filepath, ref),
+        "ref":  ref,
     }
 
