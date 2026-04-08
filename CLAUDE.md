@@ -17,10 +17,10 @@ inputs/
 src/
   data_inputs.py   # Layer 1 – I/O: load Excel sheets into DataFrames
   utils.py         # Layer 2 – Pure functions: shared formula reimplementations
-  utils2.py        # Layer 2 – Pure functions: v2-specific helpers
-  analysis2.py     # Layer 3 – Orchestration: runs full v2 analysis for one country
+  benchmarking.py  # Layer 2 – Pure functions: benchmarking helpers
+  analysis.py      # Layer 3 – Orchestration: runs full analysis for one country
 
-main.py            # FastAPI app: thin HTTP wrapper around analysis2.preprocess_data_v2()
+main.py            # FastAPI app: thin HTTP wrapper around analysis.preprocess_data()
 ```
 
 ### Layer responsibilities
@@ -39,14 +39,14 @@ main.py            # FastAPI app: thin HTTP wrapper around analysis2.preprocess_
 - Group aggregations (`group_mean_percentile`, `build_percentile_rank_table`)
 - Reference lookups (`get_country_classification`)
 
-**`src/utils2.py`** – v2-specific pure helpers:
+**`src/benchmarking.py`** – pure benchmarking helpers:
 - `resolve_country_window` (country best-year resolution)
 - `compute_all_group_mean_percentiles` (mean PRs across all income groups + focal region)
 - `compute_benchmark_score` (end-to-end score given country + group members)
 - `classify_relative_performance`
 
-**`src/analysis2.py`** – single orchestration entry point:
-- `preprocess_data_v2(data, ref, country_code, indicators, indicator_metadata, aggregation_exclusions)` → dict of 4 DataFrames
+**`src/analysis.py`** – single orchestration entry point:
+- `preprocess_data(data, ref, country_code, indicators, indicator_metadata, aggregation_exclusions)` → dict of 4 DataFrames
   - `"values"` – country value + group means at country best year
   - `"percentile_rank"` – global PR + group-mean PRs at country best year
   - `"percentile_rank_sector_mean"` – sub-category-weighted sector means of PR columns (0-100)
@@ -89,7 +89,7 @@ Swagger UI is available at http://127.0.0.1:8000/docs once the server is running
 
 1. Update `INDICATOR_CATALOGUE` in `src/data_inputs.py` with the new indicator's `short_name`, `full_name`, `sector`, and `direction`.
 2. Ensure the Excel data sheet includes a matching row for the indicator.
-3. No changes to `utils.py`, `utils2.py`, or `analysis2.py` are needed unless the formula logic differs from existing indicators.
+3. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` are needed unless the formula logic differs from existing indicators.
 
 ## Deployment
 
@@ -140,7 +140,8 @@ uv pip install -r requirements-dev.txt
 tests/
     conftest.py              # Shared fixtures: sample DataFrames, ref tables
     test_utils.py            # Pure function tests (highest priority)
-    test_analysis2.py        # Orchestration tests with synthetic data
+    test_benchmarking.py     # Benchmarking helper tests
+    test_analysis.py         # Orchestration tests with synthetic data
     test_main.py             # API endpoint tests via TestClient
     test_data_inputs.py      # Catalogue validation, YAML loader tests
 ```
@@ -212,7 +213,7 @@ def sample_ref():
 - Always include both a `"higher_is_better"` and a `"lower_is_better"` indicator to cover direction-flip logic.
 - Include at least two distinct `region` and `income_group` values so group-mean functions have non-trivial input.
 - For the `">2010"` fallback path, create a fixture where the country's max year has ≤80 countries with data (threshold is strict `> 80`).
-- For `analysis2.py` integration tests, prefer using real indicator short names from `INDICATOR_CATALOGUE` (e.g., `"cereal_yield"`, `"water_stress_withdrawal_ratio"`) so catalogue lookups work without mocking.
+- For `analysis.py` integration tests, prefer using real indicator short names from `INDICATOR_CATALOGUE` (e.g., `"cereal_yield"`, `"water_stress_withdrawal_ratio"`) so catalogue lookups work without mocking.
 
 ### Testing Patterns by Layer
 
@@ -265,13 +266,13 @@ def test_benchmarking_score_nan_on_missing():
 | `group_mean_percentile` | no matching group → None, single-member group, NaN values in series |
 | `build_percentile_rank_table` | `">2010"` year skipped, None year skipped, normal year processed |
 
-#### 2. `test_analysis2.py` — Orchestration
+#### 2. `test_analysis.py` — Orchestration
 
-Test `preprocess_data_v2` end-to-end with synthetic fixtures. Focus on output shape and key invariants rather than exact values (exact values are validated at the `utils.py` / `utils2.py` level).
+Test `preprocess_data` end-to-end with synthetic fixtures. Focus on output shape and key invariants rather than exact values (exact values are validated at the `utils.py` / `benchmarking.py` level).
 
 ```python
-def test_preprocess_data_v2_returns_four_keys(sample_data, sample_ref):
-    result = preprocess_data_v2(sample_data, sample_ref, "AAA",
+def test_preprocess_data_returns_four_keys(sample_data, sample_ref):
+    result = preprocess_data(sample_data, sample_ref, "AAA",
                                 indicators=[...], indicator_metadata={...})
     assert set(result.keys()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
 ```
@@ -377,8 +378,8 @@ Even 5–10 such reference-value tests across key functions provides strong regr
 | Module | Target | Rationale |
 |---|---|---|
 | `src/utils.py` | 95%+ | Pure functions, fully testable, highest value |
-| `src/utils2.py` | 90%+ | Pure v2 helpers composed from `utils.py` primitives |
-| `src/analysis2.py` | 80%+ | Integration-level; focus on happy path + error paths |
+| `src/benchmarking.py` | 90%+ | Pure benchmarking helpers composed from `utils.py` primitives |
+| `src/analysis.py` | 80%+ | Integration-level; focus on happy path + error paths |
 | `main.py` | 85%+ | Endpoint responses + `_serialize` edge cases |
 | `src/data_inputs.py` | 70%+ | Constants trivially covered; loaders need tmp-file or mock tests |
 
