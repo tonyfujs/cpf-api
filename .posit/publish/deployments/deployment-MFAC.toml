@@ -26,12 +26,11 @@ files = [
   'requirements.txt',
   'src/__init__.py',
   'src/analysis.py',
-  'src/analysis2.py',
+  'src/benchmarking.py',
   'src/data_inputs.py',
   'src/dev.py',
   'src/example_usage.py',
-  'src/utils.py',
-  'src/utils2.py'
+  'src/utils.py'
 ]
 requirements = [
   "fastapi>=0.111\r",
