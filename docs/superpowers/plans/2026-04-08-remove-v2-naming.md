@@ -309,29 +309,65 @@ git commit -m "docs(skills): update orientation.md for v2 removal"
 **Files:**
 - Modify: `.posit/publish/deployments/deployment-MFAC.toml`
 
+**Important state note (2026-04-08):** The prior chore commit `chore(posit): update
+deploy metadata from 2026-04-02 redeploy` added `src/analysis2.py` and
+`src/utils2.py` to this file's `files` list, but `src/analysis.py` and
+`src/utils.py` were ALREADY present in the same list. Task 7 must therefore
+**delete** the `src/analysis2.py` and `src/utils2.py` lines (and the benchmarking
+target does not need to be added — `src/utils.py` is already listed, and after
+the Task 1 rename the file manifest will need `src/benchmarking.py` instead of
+`src/utils2.py`).
+
+Corrected target end state for the `files` list: contains `src/analysis.py`,
+`src/utils.py`, and `src/benchmarking.py`; does NOT contain `src/analysis2.py`
+or `src/utils2.py`.
+
 - [ ] **Step 7.1: Sweep the file**
 
-Run Grep: `analysis2|utils2` in `.posit/publish/deployments/deployment-MFAC.toml` — note the hits (expected around lines 29 and 34).
+Run Grep: `analysis2|utils2` in `.posit/publish/deployments/deployment-MFAC.toml`
+— expected hits: `src/analysis2.py` and `src/utils2.py` in the `files` list.
 
-- [ ] **Step 7.2: Apply substitutions**
+- [ ] **Step 7.2: Delete `src/analysis2.py` line**
 
-- `src/analysis2.py` → `src/analysis.py`
-- `src/utils2.py` → `src/benchmarking.py`
+Remove the `'src/analysis2.py',` entry entirely from the `files` list. Do NOT
+substitute — `src/analysis.py` is already present on a separate line.
 
-- [ ] **Step 7.3: Verify**
+- [ ] **Step 7.3: Replace `src/utils2.py` line with `src/benchmarking.py`**
 
-Run Grep: same pattern — expected: no hits.
+Change `'src/utils2.py'` → `'src/benchmarking.py'`. (Unlike `analysis2.py`,
+there is no existing `src/benchmarking.py` line to dedupe against.) Preserve
+the surrounding formatting (quoting style, trailing comma or lack thereof —
+match the existing lines).
 
-- [ ] **Step 7.4: Commit**
+- [ ] **Step 7.4: Verify**
+
+Run Grep: `analysis2|utils2` in `.posit/publish/deployments/deployment-MFAC.toml`
+— expected: no hits.
+
+Run Grep: `src/benchmarking\.py` in the same file — expected: one hit inside
+the `files` list.
+
+Run Grep: `src/analysis\.py` in the same file — expected: at least one hit
+(the pre-existing entry; do not expect a new duplicate).
+
+- [ ] **Step 7.5: Commit**
 
 ```bash
 git add .posit/publish/deployments/deployment-MFAC.toml
-git commit -m "chore(posit): update deployment manifest for v2 removal"
+git commit -m "chore(posit): drop v2 module entries from deployment manifest
+
+Removes src/analysis2.py (duplicate of already-present
+src/analysis.py) and renames src/utils2.py to src/benchmarking.py
+in the files list."
 ```
 
-Note: `.posit/publish/cpf-api-LAHU.toml` is NOT expected to contain these references (it is a publish-target config, not a file manifest). If a sweep on the full `.posit/` directory shows hits elsewhere, STOP and surface before editing.
+Note: `.posit/publish/cpf-api-LAHU.toml` was checked during pre-flight and
+does NOT contain `analysis2`/`utils2` references — leave it untouched. If a
+repo-wide sweep on the `.posit/` directory shows hits elsewhere, STOP and
+surface before editing.
 
-Run Grep (confirmation only): `analysis2|utils2` across `.posit/` — expected: no remaining hits.
+Run Grep (confirmation only): `analysis2|utils2` across `.posit/` — expected:
+no remaining hits.
 
 ---
 
