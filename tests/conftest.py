@@ -59,14 +59,15 @@ def sample_ref():
 
 
 # ---------------------------------------------------------------------------
-# Analysis fixtures (use real region/income_group names matching data_inputs.py
-# constants so REGION_FULL_TO_ABBREV, INCOME_GROUP_ABBREV etc. resolve correctly)
+# Analysis fixtures (use real WB region / income-group CODES matching
+# data_inputs.py constants — INCOME_GROUP_ABBREV.keys() membership checks
+# inside compute_all_group_mean_percentiles depend on real codes.)
 # ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def analysis_data():
     """
-    Tidy DataFrame with real catalogue region/income_group names.
+    Tidy DataFrame with real catalogue region/income_group codes.
 
     4 countries across 2 real regions and 2 real income groups.
     2 indicators from different sectors and directions.
@@ -110,7 +111,7 @@ def analysis_data():
 
 @pytest.fixture(scope="module")
 def analysis_ref():
-    """Reference table with real region/income_group names for 4 countries."""
+    """Reference table with real region/income_group codes for 4 countries."""
     return pd.DataFrame([
         {"country_code": "PER", "country_name": "Peru",
          "region_code": "LCN", "region": "Latin America & Caribbean",
