@@ -118,7 +118,7 @@ All Excel I/O, YAML configuration loading, and static catalogue definitions:
 - `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
 - `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
 - `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
-- `build_indicator_metadata()` — returns a `{short_name: {full_name, sector, direction, sub_category, label}}` dict for all catalogue indicators, used by the v2 endpoint.
+- `build_indicator_metadata()` — returns a `{short_name: {full_name, sector, direction, sub_category, label}}` dict for all catalogue indicators, used by the endpoint.
 
 ### `src/utils.py` — pure formula functions
 
@@ -132,16 +132,16 @@ Ten stateless functions, each mirroring a specific Excel calculation. No file I/
 - `group_mean_percentile()` — averages percentile ranks across all countries sharing the same income group or region (mirrors `AVERAGEIF` over the rank matrix).
 - `get_country_classification()` — looks up a country's region and income group from the reference table (mirrors Excel's `INDEX/MATCH` on the *Ref* sheet).
 
-### `src/analysis2.py` — orchestration
+### `src/analysis.py` — orchestration
 
-The entry point is `preprocess_data_v2()`, which takes a country code and computes comparisons against **both** income group and region simultaneously. Internal helpers:
+The entry point is `preprocess_data()`, which takes a country code and computes comparisons against **both** income group and region simultaneously. Internal helpers:
 
 | Function | Role |
 |---|---|
-| `_build_sector_means_v2()` | Sub-category-weighted sector means with `income_group` and `country_relative_performance` columns. |
+| `_build_sector_means()` | Sub-category-weighted sector means with `income_group` and `country_relative_performance` columns. |
 | `_to_df()` | Converts a list of row dicts to a sorted DataFrame. |
 
-### `src/utils2.py` — v2 helper functions
+### `src/benchmarking.py` — benchmarking helper functions
 
 Higher-level pure functions that compose primitives from `utils.py`:
 
@@ -170,13 +170,13 @@ graph TD
         SER["_serialize()"]
     end
 
-    subgraph "analysis2.py"
-        PP2["preprocess_data_v2()"]
-        BSM2["_build_sector_means_v2()"]
+    subgraph "analysis.py"
+        PP2["preprocess_data()"]
+        BSM2["_build_sector_means()"]
         TDF2["_to_df()"]
     end
 
-    subgraph "utils2.py"
+    subgraph "benchmarking.py"
         RCW2["resolve_country_window()"]
         AGMP["compute_all_group_mean_percentiles()"]
         CRP["classify_relative_performance()"]
@@ -286,11 +286,11 @@ score = (1.10 − 0.72) / (1.10 − 0.05) = 0.38 / 1.05 ≈ 0.36
 
 A score of **0.36** means Jordan is about 36 % of the way from the worst to the best performer in its income group. The same calculation runs again with the MEA peer pool to produce a region-benchmarked score.
 
-**Step 7 — Sector-mean assembly** (`_build_sector_means_v2` → `classify_relative_performance`)
+**Step 7 — Sector-mean assembly** (`_build_sector_means` → `classify_relative_performance`)
 
 Sub-category-weighted sector means are computed across percentile ranks (averaged within each sub-category first, then across sub-categories) and `classify_relative_performance` tags Jordan as `beat_both` / `beat_region` / `beat_income_group` / `beat_none` per sector.
 
-**Step 8 — Final response** (`preprocess_data_v2`)
+**Step 8 — Final response** (`preprocess_data`)
 
 The above values feed into the four output keys:
 - `values` — Jordan's `country_value = 0.72` plus mean raw values for both UMC and MEA peer groups.
