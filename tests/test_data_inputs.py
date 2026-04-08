@@ -479,3 +479,70 @@ def test_load_country_reference_returns_expected_columns_and_inner_join(use_fixt
     assert aaa["region"]            == "Region One"
     assert aaa["income_group_code"] == "G1"
     assert aaa["income_group"]      == "Group One"
+
+
+# ===================================================================
+# _attach_classification_codes
+# ===================================================================
+
+from src.data_inputs import _attach_classification_codes
+
+
+def _make_ref():
+    return pd.DataFrame([
+        {"country_code": "PER", "country_name": "Peru",
+         "region_code": "LCN", "region": "Latin America & Caribbean",
+         "income_group_code": "UMC", "income_group": "Upper middle income"},
+        {"country_code": "EGY", "country_name": "Egypt",
+         "region_code": "MEA", "region": "Middle East, North Africa, Afghanistan & Pakistan",
+         "income_group_code": "LMC", "income_group": "Lower middle income"},
+    ])
+
+
+def test_attach_codes_merges_known_countries():
+    ref = _make_ref()
+    data = pd.DataFrame([
+        {"country_code": "PER", "indicator_short": "ind_a", "year": 2020, "value": 1.0},
+        {"country_code": "EGY", "indicator_short": "ind_a", "year": 2020, "value": 2.0},
+    ])
+    out = _attach_classification_codes(data, ref)
+    assert list(out["region_code"]) == ["LCN", "MEA"]
+    assert list(out["income_group_code"]) == ["UMC", "LMC"]
+
+
+def test_attach_codes_nan_for_unknown_country():
+    ref = _make_ref()
+    data = pd.DataFrame([
+        {"country_code": "ZZZ", "indicator_short": "ind_a", "year": 2020, "value": 1.0},
+    ])
+    out = _attach_classification_codes(data, ref)
+    assert len(out) == 1
+    assert pd.isna(out.iloc[0]["region_code"])
+    assert pd.isna(out.iloc[0]["income_group_code"])
+
+
+def test_attach_codes_drops_legacy_name_columns():
+    ref = _make_ref()
+    data = pd.DataFrame([
+        {"country_code": "PER", "indicator_short": "ind_a", "year": 2020, "value": 1.0,
+         "region": "Some Old Excel Label", "income_group": "Some Old Label"},
+    ])
+    out = _attach_classification_codes(data, ref)
+    assert "region" not in out.columns
+    assert "income_group" not in out.columns
+    assert out.iloc[0]["region_code"] == "LCN"
+    assert out.iloc[0]["income_group_code"] == "UMC"
+
+
+def test_attach_codes_preserves_row_count_and_other_columns():
+    ref = _make_ref()
+    data = pd.DataFrame([
+        {"country_code": "PER", "sector": "X", "indicator_short": "ind_a",
+         "year": 2020, "value": 1.0, "country": "Peru"},
+        {"country_code": "EGY", "sector": "Y", "indicator_short": "ind_a",
+         "year": 2020, "value": 2.0, "country": "Egypt"},
+    ])
+    out = _attach_classification_codes(data, ref)
+    assert len(out) == 2
+    for col in ["sector", "indicator_short", "year", "value", "country"]:
+        assert col in out.columns

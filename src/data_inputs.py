@@ -224,6 +224,25 @@ def _parse_income_classification() -> pd.DataFrame:
     )
 
 
+def _attach_classification_codes(
+    data: pd.DataFrame, ref: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Attach region_code / income_group_code from ref on country_code.
+
+    Drops legacy name columns (region, income_group) if present on input.
+    Rows whose country_code is absent from ref receive NaN codes and are
+    preserved — this is deliberate so global calculations still see them,
+    while peer-group filters naturally exclude them.
+    """
+    df = data.drop(columns=["region", "income_group"], errors="ignore")
+    return df.merge(
+        ref[["country_code", "region_code", "income_group_code"]],
+        on="country_code",
+        how="left",
+    )
+
+
 # Data sheet loader
 def load_raw_data(filepath: str | Path) -> pd.DataFrame:
     """
