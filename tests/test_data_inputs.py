@@ -18,7 +18,6 @@ from src.data_inputs import (
     INDICATOR_SECTOR,
     INDICATOR_SUBCATEGORY,
     REGION_ABBREV,
-    REGION_FULL_TO_ABBREV,
     VALID_INCOME_GROUPS,
     VALID_REGIONS,
     _attach_classification_codes,
@@ -146,10 +145,6 @@ class TestClassificationConstants:
             assert full in VALID_REGIONS, (
                 f"Abbrev '{abbrev}' maps to '{full}' not in VALID_REGIONS"
             )
-
-    def test_region_full_to_abbrev_is_reverse(self):
-        for abbrev, full in REGION_ABBREV.items():
-            assert REGION_FULL_TO_ABBREV[full] == abbrev
 
 
 # ===================================================================

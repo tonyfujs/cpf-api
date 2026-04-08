@@ -347,9 +347,6 @@ VALID_INCOME_GROUPS: list[str] = list(INCOME_GROUP_ABBREV.values())
 # aggregations (no mean_pr_INX column) nor as a benchmark target.
 UNCLASSIFIED_INCOME_GROUP_CODE = "INX"
 
-REGION_FULL_TO_ABBREV       = {v: k for k, v in REGION_ABBREV.items()}
-INCOME_GROUP_FULL_TO_ABBREV = {v: k for k, v in INCOME_GROUP_ABBREV.items()}
-
 
 # Indicator selection loader (from YAML)
 def load_indicator_selection(filepath: str | Path) -> list[str]:
