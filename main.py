@@ -9,6 +9,10 @@ Start locally:
 Endpoints
 ---------
 GET /get_data?country=<ISO3>
+GET /indicators
+GET /regions
+GET /income_groups
+GET /countries[?country_code=<ISO3>]
 """
 from __future__ import annotations
 from pathlib import Path

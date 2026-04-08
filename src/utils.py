@@ -286,8 +286,7 @@ def build_percentile_rank_table(
     Parameters
     ----------
     data                 : tidy DataFrame from load_raw_data()
-    best_years           : {indicator_short: year}  (use get_best_year_for_indicator
-                           or get_global_best_year depending on context)
+    best_years           : {indicator_short: year}  (from get_best_year_for_indicator)
     indicator_directions : {indicator_short: "lower_is_better" | "higher_is_better"}
     rank_fn              : optional custom ranking function with signature
                            (values: Series, target: float, direction: str) -> float.
