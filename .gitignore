@@ -1,7 +1,6 @@
 /inputs/*
-!/inputs/GRID_Master_mock_data.xlsx
-!/inputs/indicator_catalogue.csv
 !/inputs/reference/
+/data/
 __pycache__/
 launch.json
 .coverage
