@@ -19,15 +19,26 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-### 3. Place input files
+### 3. Populate the data pins
 
-The following files must be present before starting the server:
+Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone refresh job pulls both and publishes them as **pins**, which the API reads at startup:
 
-| File | Purpose |
+```bash
+# Fetches the enriched indicator-selection YAML (from GitHub by default),
+# pulls Data360 observations + the FMR reference, and writes three pins to the
+# local board (data/pins/). Needs network access; run once before starting.
+python -m src.refresh
+```
+
+| Input | Purpose |
 |---|---|
-| `inputs/GRID_Master_*.xlsx` | Source data workbook (gitignored — never committed) |
-| `indicators.yaml` | Selects which of the 36 catalogue indicators are active |
+| `indicator-selection.yaml` (upstream `WB-DECIS/cpf-indicator-selection`) | Selects indicators **and** carries their metadata (`dataset_id`, `indicator_id`, `direction`, `group`, `full_name`, `label`). A local dev copy lives in the repo; override the source with `CPF_INDICATOR_YAML`. |
 | `aggregation_exclusions.yaml` | Indicators excluded from sector-level mean calculations |
+| `inputs/reference/*.json` | Recorded FMR reference (offline/test fixture; the refresh fetches it live) |
+
+The refresh publishes three pins: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`.
+
+Key environment variables: `CPF_INDICATOR_YAML` (local YAML path; else GitHub), `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), `CPF_PILLAR` (default `planet`), `CPF_TIME_FROM` (default 2000).
 
 ### 4. Run locally
 
@@ -71,11 +82,15 @@ rsconnect deploy fastapi \
   .
 ```
 
+### Data pins on Connect
+
+The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins must be published to that board first — in this iteration by running `python -m src.refresh` (with `CPF_PINS_BOARD=connect`); a later iteration schedules the refresh as its own Connect job.
+
 # What is this API about
 
 ## Overview and outputs
 
-This API implements a **country-level benchmarking framework** for up to 36 development indicators (configurable via `indicators.yaml`) spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.
+This API implements a **country-level benchmarking framework** for a set of development indicators (configurable via the enriched `indicator-selection.yaml`). The current iteration covers the 26 "planet"-pillar indicators across four thematic sectors: Agriculture, Climate change, Environment, and Water. (Social Development is planned for a later iteration.)
 
 Given a target country, the API answers the question: *how does this country perform on each indicator relative to its peers?* — comparing against **both** its income group and its region in a single call.
 
@@ -84,7 +99,7 @@ Given a target country, the API answers the question: *how does this country per
 | Endpoint | Description |
 |---|---|
 | `GET /get_data?country=<ISO3>` | Full analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
-| `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`, `sub_category`), filtered by `indicators.yaml`. |
+| `GET /indicators` | Returns the active indicators (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`), as selected by the enriched `indicator-selection.yaml`. |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
 | `GET /income_groups` | Returns the income group abbreviation table (`income_group_id`, `income_group_name`). |
 | `GET /countries[?country_code=<ISO3>]` | Returns the country reference table. Optionally filtered to a single ISO-3 country. |
@@ -104,21 +119,29 @@ Scores and ranks always account for indicator polarity: for "lower is better" in
 
 ## What happens under the hood
 
-The calculations are a faithful Python re-implementation of the formula logic in the original GRID Excel workbook, spread across four source layers:
+Indicator data is pulled from the **Data360 API** by a refresh job and stored as **pins**; the API reads those pins and applies the benchmarking calculations — a faithful Python re-implementation of the original GRID Excel formula logic (documented in `docs/excel-logic.md`).
+
+### Data acquisition (refresh time)
+
+**`src/refresh.py`** — standalone batch job (`python -m src.refresh`), decoupled from the API. It loads the enriched YAML, fetches Data360 observations for every selected indicator, fetches the FMR country reference live, assembles the tidy observations table (matching the schema the analysis layer expects), and publishes the three pins.
+
+- **`src/indicator_yaml.py`** — `parse_indicator_selection()` turns the enriched YAML into the ordered `selection`, the `indicator_metadata` dict (`{short_name: {direction, sector, full_name, sub_category, label}}`), the `fetch_specs` (`dataset_id` + `indicator_id` per indicator), and the `/indicators` records.
+- **`src/data360_client.py`** — `fetch_indicator_observations()` (follows `skip` pagination) and `normalize_observations()` → tidy `[indicator_short, country_code, year, value]`; selects total disaggregation and folds monthly series to an annual mean.
+- **`src/reference_client.py`** — `fetch_reference_payloads()` pulls the five SDMX FMR structures (economies, regions, income groups, and the region/income hierarchies) as Fusion-JSON.
+- **`src/pin_store.py`** — the `pins`-backed storage seam (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`). `write_snapshot` / `read_snapshot` move the three pins.
 
 ### `main.py` — FastAPI application
 
-Loads the Excel data and YAML configuration files once at startup. Exposes the four endpoints listed above and uses `_serialize()` to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.
+Reads the snapshot from pins once at startup (`read_snapshot(get_board())`) into `_data` / `_ref` / `_indicators` / `_indicator_metadata`, then calls `data_inputs.configure(_ref)` to populate the region/income lookups. Exposes the five endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
 
-### `src/data_inputs.py` — I/O and catalogues
+### `src/data_inputs.py` — reference parsing & classification
 
-All Excel I/O, YAML configuration loading, and static catalogue definitions:
+FMR reference parsing plus classification helpers (no Excel, no static catalogue):
 
-- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions with `label` and `sub_category` fields), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `INDICATOR_SUBCATEGORY`, `INDICATOR_LABEL`, `ALL_INDICATORS`. Region and income-group mappings (`REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `INCOME_GROUP_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`) are derived at import time from the WB SDMX JSON files in `inputs/reference/`.
-- `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
-- `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
-- `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
-- `build_indicator_metadata()` — returns a `{short_name: {full_name, sector, direction, sub_category, label}}` dict for all catalogue indicators, used by the endpoint.
+- `load_country_reference(payloads)` — merges the five FMR structures into the country reference DataFrame (`country_code`, `country_name`, `region_code`, `region`, `income_group_code`, `income_group`). `payloads_from_dir()` reads the recorded `inputs/reference/*.json` for tests/offline use.
+- `configure(ref)` — populates `REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS` **in place** from the reference (so `from ... import` bindings stay live).
+- `_attach_classification_codes(data, ref)` — attaches `region_code` / `income_group_code` to observations by `country_code`.
+- `load_aggregation_exclusions(path, valid_short_names)` — reads `aggregation_exclusions.yaml` → a set of indicators excluded from sector-level aggregates, validated against the active selection.
 
 ### `src/utils.py` — pure formula functions
 
@@ -194,24 +217,28 @@ graph TD
         BS["benchmarking_score()"]
     end
 
-    subgraph "data_inputs.py"
-        LIS["load_indicator_selection()"]
-        LAE["load_aggregation_exclusions()"]
-        BIM["build_indicator_metadata()"]
-        LD["load_data()"]
-        LRD["load_raw_data()"]
-        LCR["load_country_reference()"]
-        CAT["INDICATOR_CATALOGUE"]
-        RA["REGION_ABBREV"]
-        IGA["INCOME_GROUP_ABBREV"]
+    subgraph "startup — pins + configure()"
+        RS["read_snapshot() (pins)"]
+        CFG["configure()"]
+        IR["_indicator_records"]
+        RR["_region_records"]
+        IGR["_income_group_records"]
+        REFDF["_ref"]
     end
 
     EP1 --> PP2
     EP1 --> SER
-    EP2 --> CAT
-    EP3 --> RA
-    EP4 --> IGA
+    EP2 --> IR
+    EP3 --> RR
+    EP4 --> IGR
+    EP5 --> REFDF
     EP5 --> SER
+
+    RS --> CFG
+    RS --> IR
+    RS --> REFDF
+    CFG --> RR
+    CFG --> IGR
 
     PP2 --> GCC
     PP2 -->|"× N"| GBY
@@ -227,17 +254,14 @@ graph TD
     AGMP --> GMP
     CBS --> CWW
     CBS --> BS
-
-    LD --> LRD
-    LD --> LCR
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()`, `load_aggregation_exclusions()`, and `build_indicator_metadata()` to prepare YAML configs and indicator metadata.
+`main.py` calls `read_snapshot(get_board())` to load the observations, reference, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/indicators`, `/regions`, `/income_groups` record tables. The pins themselves are produced by the refresh job (`python -m src.refresh`).
 
 ## Worked example
 
-Suppose we call `GET /get_data?country=JOR` for **Jordan (JOR)**, classified as **Upper middle income** in the **Middle East & North Africa** region. We focus on one indicator: `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`). The same logic runs in parallel for every indicator in `indicators.yaml`.
+Suppose we call `GET /get_data?country=JOR` for **Jordan (JOR)**, classified as **Upper middle income** in the **Middle East & North Africa** region. We focus on one indicator: `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`). The same logic runs in parallel for every indicator in the selection.
 
 **Step 1 — Country classification** (`get_country_classification`)
 
