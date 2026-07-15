@@ -2,35 +2,50 @@
 
 ## Repository Overview
 
-This repository re-implements the logic of Excel formulas from a GRID benchmarking workbook as clean, modular Python functions, then exposes the results through a thin FastAPI layer.
+This repository re-implements the logic of a GRID benchmarking workbook as clean, modular Python functions, then exposes the results through a thin FastAPI layer.
 
-The Excel source file (`inputs/GRID_Master_mock_data.xlsx`) contains raw indicator data and complex formulas across multiple sheets. The Python codebase replicates that logic faithfully so it can be served via REST API.
+Indicator data comes from the **World Bank Data360 API** (`https://data360api.worldbank.org`), and the list of indicators + their metadata comes from an **enriched indicator-selection YAML** (`WB-DECIS/cpf-indicator-selection`, plus a local dev copy `indicator-selection.yaml`). A standalone **refresh job** (`src/refresh.py`) pulls Data360 observations and the FMR country reference, then publishes them as **pins**; the API reads those pins at startup. The original Excel-formula logic is documented in `docs/excel-logic.md` and faithfully replicated in `utils.py`/`benchmarking.py`.
 
 ## Architecture
 
-The codebase follows a strict 3-layer architecture. Always respect the dependency direction: lower layers must never import from upper layers.
+The codebase follows a strict 3-layer architecture. Always respect the dependency direction: lower layers must never import from upper layers. The refresh job is a parallel batch entry point (it never imports from `main.py`).
 
 ```
-inputs/
-  GRID_Master_mock_data.xlsx   # Source data (gitignored)
+indicator-selection.yaml   # Enriched YAML: selection + metadata (local dev copy)
+inputs/reference/*.json    # Recorded FMR reference (test/offline fixture)
+data/pins/                 # Local pins board (gitignored) — refresh output
 
 src/
-  data_inputs.py   # Layer 1 – I/O: load Excel sheets into DataFrames
-  utils.py         # Layer 2 – Pure functions: shared formula reimplementations
-  benchmarking.py  # Layer 2 – Pure functions: benchmarking helpers
-  analysis.py      # Layer 3 – Orchestration: runs full analysis for one country
+  data360_client.py   # Layer 1 – I/O: Data360 HTTP (observations)
+  reference_client.py # Layer 1 – I/O: FMR HTTP (country reference)
+  indicator_yaml.py   # Layer 1 – I/O: enriched-YAML loader
+  data_inputs.py      # Layer 1 – FMR parsing, configure() seam, classification
+  pin_store.py        # Layer 1 – pins storage seam (local board / Posit Connect)
+  utils.py            # Layer 2 – Pure functions: shared formula reimplementations
+  benchmarking.py     # Layer 2 – Pure functions: benchmarking helpers
+  analysis.py         # Layer 3 – Orchestration: runs full analysis for one country
+  refresh.py          # Batch job: Data360 + FMR -> pins (decoupled from main)
 
-main.py            # FastAPI app: thin HTTP wrapper around analysis.preprocess_data()
+main.py               # FastAPI app: reads pins at startup, wraps preprocess_data()
+scripts/generate_enriched_yaml.py  # One-time: xlsx -> enriched YAML
 ```
 
 ### Layer responsibilities
 
-**`src/data_inputs.py`** – all Excel I/O and static catalogue definitions:
-- `INDICATOR_CATALOGUE`: dict defining all 36 indicators (sector, direction, names)
-- `load_raw_data(filepath)` → tidy DataFrame of observations
-- `load_country_reference(filepath)` → country classification reference
-- `load_data(filepath)` → convenience dict `{"data": ..., "ref": ...}`
-- `build_indicator_metadata()` → `{short_name: {direction, sector, full_name, sub_category, label}}`
+**`src/refresh.py`** – standalone refresh job (`python -m src.refresh`): loads the enriched YAML, pulls Data360 observations for every selected indicator, fetches the FMR reference live, assembles the tidy observations table, and publishes three pins (`cpf_observations`, `cpf_country_reference`, `cpf_metadata`).
+
+**`src/data360_client.py` / `src/reference_client.py` / `src/indicator_yaml.py`** – thin I/O clients: Data360 observation fetch + normalize, FMR structure fetch, and the enriched-YAML loader (`parse_indicator_selection` → selection, metadata, fetch_specs, records).
+
+**`src/pin_store.py`** – storage seam over the `pins` library. `board_folder` locally, `board_connect` on Posit Connect (env `CPF_PINS_BOARD`). `read_snapshot`/`write_snapshot` move the three pins.
+
+**`src/data_inputs.py`** – FMR reference parsing + classification helpers (no Excel):
+- `load_country_reference(payloads)` → country classification reference DataFrame
+- `payloads_from_dir(dir)` → the five FMR payloads read from `inputs/reference/` (tests/offline)
+- `configure(ref)` → populate `REGION_ABBREV` / `INCOME_GROUP_ABBREV` / `VALID_*` globals in place
+- `_attach_classification_codes(data, ref)` → attach region/income codes to observations
+- `load_aggregation_exclusions(path, valid_short_names)` → sector-aggregate exclusion set
+
+Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label}}`), the ordered selection, and the `/indicators` records all come from `indicator_yaml.parse_indicator_selection`.
 
 **`src/utils.py`** – pure functions with no I/O, each replicating an Excel formula or pattern:
 - Best-year selection (`get_best_year_for_indicator`)
@@ -53,8 +68,8 @@ main.py            # FastAPI app: thin HTTP wrapper around analysis.preprocess_d
   - `"distance"` – benchmarking scores (income_group + region)
 
 **`main.py`** – FastAPI app:
-- Loads Excel once at startup into module-level `_data` / `_ref`
-- Single endpoint: `GET /get_data?country=<ISO3>`
+- Reads the snapshot from pins once at startup (`read_snapshot(get_board())`) into `_data` / `_ref` / `_indicators` / `_indicator_metadata`, then `data_inputs.configure(_ref)`
+- Endpoints: `GET /get_data?country=<ISO3>`, `/indicators`, `/regions`, `/income_groups`, `/countries`
 - `_serialize()` helper converts numpy/pandas types to JSON-safe Python types
 
 ## Development Setup
@@ -67,15 +82,21 @@ source .venv/bin/activate
 # Install dependencies
 uv pip install -r requirements.txt
 
-# Run the API locally
+# 1. Populate the local pins board from Data360 + FMR (needs network).
+#    Uses the local enriched YAML; publishes to data/pins/.
+CPF_INDICATOR_YAML=indicator-selection.yaml python -m src.refresh
+
+# 2. Run the API (reads the pins written above)
 uvicorn main:app --reload
 ```
 
 Swagger UI is available at http://127.0.0.1:8000/docs once the server is running.
 
+Key environment variables: `CPF_INDICATOR_YAML` (local enriched YAML path; else GitHub), `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), `CPF_PILLAR` (default `planet`), `CPF_TIME_FROM` (default 2000). On Posit Connect: `CPF_PINS_BOARD=connect` + `CONNECT_SERVER` + `CONNECT_API_KEY`.
+
 ## Key Domain Concepts
 
-**Indicators**: 36 sustainability/development metrics across 5 sectors (Agriculture, Climate Change, Environment, Social Development, Water). Each has a `direction`: `"higher_is_better"` or `"lower_is_better"`, which flips the percentile rank.
+**Indicators**: sustainability/development metrics selected via the enriched YAML. Iteration 1 covers the 26 "planet"-pillar indicators across 4 sectors (Agriculture, Climate change, Environment, Water). Each has a `direction`: `"higher_is_better"` or `"lower_is_better"`, which flips the percentile rank.
 
 **Best year logic**: For a given country and indicator, the "best year" is the most recent year that country has data, *provided* at least 80 countries globally also have data in that year. If not, the sentinel `">2010"` is used and the analysis averages all post-2010 observations for that country.
 
@@ -87,13 +108,15 @@ Swagger UI is available at http://127.0.0.1:8000/docs once the server is running
 
 ## Adding or Modifying Indicators
 
-1. Update `INDICATOR_CATALOGUE` in `src/data_inputs.py` with the new indicator's `short_name`, `full_name`, `sector`, and `direction`.
-2. Ensure the Excel data sheet includes a matching row for the indicator.
-3. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` are needed unless the formula logic differs from existing indicators.
+1. Add the indicator to the enriched `indicator-selection.yaml` under `planet: <sector_key>:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`. Upstream, this file lives in `WB-DECIS/cpf-indicator-selection`; the repo copy is the dev copy.
+2. Resolve `dataset_id` from the Data360 metadata endpoint — it is **not** the code prefix (e.g. `AG_SH_OFFFR` lives in `WB_AFS`). `scripts/generate_enriched_yaml.py` does this when regenerating from the diagnostic xlsx.
+3. Re-run the refresh (`python -m src.refresh`) to republish the pins. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` are needed unless the formula logic differs.
 
 ## Deployment
 
 The API is deployed to **Posit Connect** using `rsconnect-python`. Deployment metadata lives in `rsconnect-python/cpf-api.json`. See `README.md` for the deployment command.
+
+The refresh job writes the pins the API reads. In this iteration it is run manually (`python -m src.refresh`); a future iteration deploys it as a scheduled Connect job publishing to a Connect pins board, with the API reading via `CPF_PINS_BOARD=connect`.
 
 ## Claude Skills
 
@@ -383,10 +406,16 @@ Even 5–10 such reference-value tests across key functions provides strong regr
 | `main.py` | 85%+ | Endpoint responses + `_serialize` edge cases |
 | `src/data_inputs.py` | 70%+ | Constants trivially covered; loaders need tmp-file or mock tests |
 
+> Note: the detailed testing patterns below predate the Data360 refactor and use
+> the old Excel/`INDICATOR_CATALOGUE` fixtures as examples. The *philosophy*
+> (programmatic fixtures, edge-case tables, no external file required) still
+> applies; the current tests live in `tests/` and mock all HTTP/pins.
+
 ## Guidelines for AI Assistants
 
-- **Preserve Excel parity**: every formula in `utils.py` must match its Excel counterpart exactly. When in doubt, consult the Notes sheet of the Excel file or `QUESTIONS.md`.
-- **Keep layers separate**: `utils.py` must remain pure (no pandas I/O, no file paths). `data_inputs.py` must not perform analysis logic.
-- **Write tests for new logic**: follow the patterns in the [Unit Testing](#unit-testing) section. Every new function in `utils.py` needs edge-case coverage. Verify output against the corresponding Excel sheet before committing.
+- **Preserve Excel parity**: every formula in `utils.py` must match its documented Excel counterpart exactly. When in doubt, consult `docs/excel-logic.md` or `QUESTIONS.md`.
+- **Keep layers separate**: `utils.py`/`benchmarking.py` must remain pure (no I/O). The HTTP clients (`data360_client`, `reference_client`) and `pin_store` are the only network/storage I/O; `refresh.py` orchestrates them and must not import from `main.py`.
+- **Indicator metadata is the enriched YAML**: `short_name` is the stable public identifier — never change it for an existing indicator. Resolve `dataset_id` from Data360 metadata, not the code prefix.
+- **Never require the network or Excel in tests**: mock Data360/FMR HTTP and use a local `pins.board_folder`/`board_temp`; reference parsing uses `inputs/reference/*.json` via `payloads_from_dir`.
 - **JSON serialization**: all numpy/pandas types must pass through `_serialize()` in `main.py` before being returned from the API. Extend that function if new types are introduced.
-- **The inputs folder is gitignored**: never commit the Excel file. It must be present locally for the app to start.
+- **`configure()` before use**: region/income globals (`REGION_ABBREV`, etc.) are empty until `data_inputs.configure(ref)` runs. `main.py` calls it at startup; tests use the autouse conftest fixture.
