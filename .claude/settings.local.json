@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(python -c \"import json; json.load\\(open\\(''/c/WBG/wb-projects/cross-support/posit-connect-cpf/cpf-api/tests/fixtures/reference/fmr-economies.json''\\)\\); print\\(''fmr-economies.json: VALID''\\)\")",
+      "Bash(python -c \"import json; json.load\\(open\\(''tests/fixtures/reference/fmr-economies.json''\\)\\); print\\(''fmr-economies.json: VALID''\\)\")",
+      "Bash(python -c \"import json; json.load\\(open\\(''tests/fixtures/reference/fmr-regions.json''\\)\\); print\\(''fmr-regions.json: VALID''\\)\")",
+      "Bash(python -c \"import json; json.load\\(open\\(''tests/fixtures/reference/fmr-region-classification.json''\\)\\); print\\(''fmr-region-classification.json: VALID''\\)\")",
+      "Bash(python -c \"import json; json.load\\(open\\(''tests/fixtures/reference/fmr-income-groups.json''\\)\\); print\\(''fmr-income-groups.json: VALID''\\)\")",
+      "Bash(python -c \"import json; json.load\\(open\\(''tests/fixtures/reference/fmr-income-classification.json''\\)\\); print\\(''fmr-income-classification.json: VALID''\\)\")",
+      "Bash(python:*)",
+      "Bash(source .venv/Scripts/activate)",
+      "Bash(pytest tests/test_data_inputs.py -k derive_top_level -v)",
+      "Bash(pytest tests/test_data_inputs.py -v)",
+      "Bash(pytest -v)",
+      "Bash(pytest tests/test_data_inputs.py -v -k attach_codes)",
+      "Bash(pytest tests/test_data_inputs.py -q)",
+      "Bash(grep -n \"load_raw_data\\\\|load_data\\\\|load_country_reference\" main.py src/analysis2.py src/utils.py src/utils2.py tests/*.py)",
+      "Bash(pytest tests/test_utils.py -q)",
+      "Bash(pytest tests/test_analysis2.py -q)",
+      "Bash(pytest -q)",
+      "Bash(uvicorn main:app --host 127.0.0.1 --port 8765 --log-level warning)",
+      "Bash(pytest)",
+      "Bash(git mv:*)",
+      "Bash(pytest --tb=short -q)",
+      "Bash(.venv/Scripts/python.exe -m pytest --tb=no -q)",
+      "Bash(ls src/analysis*.py)",
+      "Bash(ls tests/test_analysis*.py)"
+    ]
+  }
+}

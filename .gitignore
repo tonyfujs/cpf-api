@@ -4,3 +4,4 @@
 __pycache__/
 launch.json
 .coverage
+/docs/superpowers

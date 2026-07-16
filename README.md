@@ -21,29 +21,28 @@ uv pip install -r requirements.txt
 
 ### 3. Populate the data pins
 
-Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone refresh job pulls both and publishes them as **pins**, which the API reads at startup:
+Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes them as three **pins** this API reads at startup: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`.
+
+For local development, run that job to write a local folder board, then point this API at it (see step 4):
 
 ```bash
-# Fetches the enriched indicator-selection YAML (from GitHub by default),
-# pulls Data360 observations + the FMR reference, and writes three pins to the
-# local board (data/pins/). Needs network access; run once before starting.
-python -m src.refresh
+# in the cpf-data360-sync repo — writes the three pins to its ./data/pins/
+CPF_PINS_BOARD=folder CPF_PINS_FOLDER=./data/pins python -m cpf_sync.pipeline
 ```
 
-| Input | Purpose |
+| Input (read by this API) | Purpose |
 |---|---|
-| `indicator-selection.yaml` (upstream `WB-DECIS/cpf-indicator-selection`) | Selects indicators **and** carries their metadata (`dataset_id`, `indicator_id`, `direction`, `group`, `full_name`, `label`). A local dev copy lives in the repo; override the source with `CPF_INDICATOR_YAML`. |
 | `aggregation_exclusions.yaml` | Indicators excluded from sector-level mean calculations |
-| `inputs/reference/*.json` | Recorded FMR reference (offline/test fixture; the refresh fetches it live) |
+| `inputs/reference/*.json` | Recorded FMR reference (offline fixture for tests / `local_utils.py`) |
 
-The refresh publishes three pins: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`.
-
-Key environment variables: `CPF_INDICATOR_YAML` (local YAML path; else GitHub), `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), `CPF_PILLAR` (default `planet`), `CPF_TIME_FROM` (default 2000).
+Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), and the pin-name overrides `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` (set to the qualified `<owner>/<pin>` names when reading a Connect board). Indicator-selection and fetch settings (`CPF_INDICATOR_YAML`, `CPF_PILLAR`, `CPF_TIME_FROM`) now live with the sync job.
 
 ### 4. Run locally
 
+Point the API at the pins board the sync job wrote (a local folder board for dev), then start it:
+
 ```bash
-uvicorn main:app --reload
+CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
 ```
 
 > [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  (interactive Swagger UI)
@@ -84,7 +83,7 @@ rsconnect deploy fastapi \
 
 ### Data pins on Connect
 
-The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins must be published to that board first — in this iteration by running `python -m src.refresh` (with `CPF_PINS_BOARD=connect`); a later iteration schedules the refresh as its own Connect job.
+The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins are published by the scheduled **cpf-data360-sync** job. Because that job owns the pins under its own content identity, grant this API viewer access to the three pins and set `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` to the qualified `<sync-owner>/<pin>` names.
 
 # What is this API about
 
@@ -119,16 +118,13 @@ Scores and ranks always account for indicator polarity: for "lower is better" in
 
 ## What happens under the hood
 
-Indicator data is pulled from the **Data360 API** by a refresh job and stored as **pins**; the API reads those pins and applies the benchmarking calculations — a faithful Python re-implementation of the original GRID Excel formula logic (documented in `docs/excel-logic.md`).
+Indicator data is pulled from the **Data360 API** by the standalone **cpf-data360-sync** job and stored as **pins**; this API reads those pins and applies the benchmarking calculations — a faithful Python re-implementation of the original GRID Excel formula logic (documented in `docs/excel-logic.md`).
 
-### Data acquisition (refresh time)
+### Data acquisition — the cpf-data360-sync job
 
-**`src/refresh.py`** — standalone batch job (`python -m src.refresh`), decoupled from the API. It loads the enriched YAML, fetches Data360 observations for every selected indicator, fetches the FMR country reference live, assembles the tidy observations table (matching the schema the analysis layer expects), and publishes the three pins.
+Fetching Data360 observations and the FMR reference, and publishing the three pins, is done by the standalone **cpf-data360-sync** repo (a scheduled Posit Connect Quarto job), decoupled from this API. This repo only *reads* the pins. See that repo for the pipeline (`cpf_sync/`), the pin contract, and deployment/scheduling.
 
-- **`src/indicator_yaml.py`** — `parse_indicator_selection()` turns the enriched YAML into the ordered `selection`, the `indicator_metadata` dict (`{short_name: {direction, sector, full_name, sub_category, label}}`), the `fetch_specs` (`dataset_id` + `indicator_id` per indicator), and the `/indicators` records.
-- **`src/data360_client.py`** — `fetch_indicator_observations()` (follows `skip` pagination) and `normalize_observations()` → tidy `[indicator_short, country_code, year, value]`; selects total disaggregation and folds monthly series to an annual mean.
-- **`src/reference_client.py`** — `fetch_reference_payloads()` pulls the five SDMX FMR structures (economies, regions, income groups, and the region/income hierarchies) as Fusion-JSON.
-- **`src/pin_store.py`** — the `pins`-backed storage seam (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`). `write_snapshot` / `read_snapshot` move the three pins.
+- **`src/pin_store.py`** — the `pins`-backed read seam here: `read_snapshot(get_board())` loads the three pins (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`).
 
 ### `main.py` — FastAPI application
 

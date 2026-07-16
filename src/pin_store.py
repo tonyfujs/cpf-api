@@ -3,7 +3,7 @@ pin_store.py
 ============
 Layer 1 – storage seam backed by the ``pins`` library.
 
-The refresh job publishes three pins; the API reads them at startup:
+The cpf-data360-sync refresh job publishes three pins; the API reads them at startup:
 
   * ``cpf_observations``       – tidy indicator observations (parquet)
   * ``cpf_country_reference``  – country reference table (parquet)
@@ -18,8 +18,9 @@ development and Posit Connect:
   * ``CPF_PINS_BOARD=connect``          → ``pins.board_connect()`` — reads
     ``CONNECT_SERVER`` + ``CONNECT_API_KEY`` from the environment.
 
-Only ``get_board`` + ``read_snapshot`` / ``write_snapshot`` are used by
-``refresh`` and ``main``, so moving to Connect is pure configuration.
+``main`` uses ``get_board`` + ``read_snapshot`` (the sync job does the writing);
+``write_snapshot`` is retained here for the pin round-trip test. Moving to Connect
+is pure configuration.
 """
 from __future__ import annotations
 

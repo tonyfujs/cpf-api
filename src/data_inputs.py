@@ -3,18 +3,21 @@ data_inputs.py
 ==============
 Layer 1 – country reference loaders and classification helpers.
 
-Indicator observations now come from the Data360 API (see ``data360_client`` +
-``refresh``) rather than an Excel workbook, and indicator metadata comes from
-the enriched YAML (see ``indicator_yaml``). This module keeps only:
+Indicator observations and the country reference are produced by the standalone
+``cpf-data360-sync`` refresh job (Data360 + FMR → pins); ``main.py`` reads those
+pins at startup. This module keeps the reference-parsing and classification
+helpers that remain on the API side:
 
   * the SDMX FMR reference parsing (regions / income groups / hierarchies),
   * ``_attach_classification_codes`` (attach region/income codes to observations),
   * ``configure`` — populate the region/income abbreviation globals from a ref,
   * ``load_aggregation_exclusions`` — sector-aggregate exclusion list.
 
-The FMR payloads are passed in (fetched live by ``reference_client`` at refresh
-time); ``payloads_from_dir`` reads the recorded ``inputs/reference/*.json`` for
-tests and offline use.
+``configure`` / ``load_aggregation_exclusions`` are used by the running API; the
+reference-parsing helpers (``load_country_reference`` etc.) are used by the test
+suite (``conftest.py``'s autouse fixture) and ``local_utils.py``. The FMR payloads
+are passed in; ``payloads_from_dir`` reads the recorded ``inputs/reference/*.json``
+for tests and offline use. (The live FMR/Data360 fetch now lives in cpf-data360-sync.)
 
 Exports
 -------
@@ -63,7 +66,7 @@ def payloads_from_dir(directory: str | Path | None = None) -> dict[str, dict]:
     """
     Build the five-structure payloads dict from recorded JSON on disk.
 
-    Mirrors ``reference_client.fetch_reference_payloads`` for tests / offline use.
+    Mirrors the sync job's live FMR reference fetch for tests / offline use.
     """
     return {name: _load_json(fname, directory) for name, fname in _REFERENCE_FILES.items()}
 
@@ -191,8 +194,8 @@ def load_country_reference(payloads: dict[str, dict]) -> pd.DataFrame:
     Build the country classification table by merging the five FMR structures.
 
     ``payloads`` is a dict keyed ``economies / regions / income_groups /
-    region_classification / income_classification`` (see ``payloads_from_dir``
-    and ``reference_client.fetch_reference_payloads``).
+    region_classification / income_classification`` (see ``payloads_from_dir``;
+    the live FMR fetch lives in the cpf-data360-sync repo).
 
     Returns a DataFrame with columns:
         country_code, country_name,

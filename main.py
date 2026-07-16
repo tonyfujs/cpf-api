@@ -39,7 +39,7 @@ app = FastAPI(
 
 AGGREGATION_EXCLUSIONS_PATH = Path(__file__).parent / "aggregation_exclusions.yaml"
 
-# Loaded once at startup from the pins published by the refresh job.
+# Loaded once at startup from the pins published by the cpf-data360-sync job.
 _snapshot = read_snapshot(get_board())
 _data: pd.DataFrame = _snapshot.data
 _ref: pd.DataFrame = _snapshot.ref
