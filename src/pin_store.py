@@ -29,9 +29,9 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-OBS_PIN = os.getenv("CPF_PIN_OBSERVATIONS", "cpf_observations")
-REF_PIN = os.getenv("CPF_PIN_REFERENCE", "cpf_country_reference")
-META_PIN = os.getenv("CPF_PIN_METADATA", "cpf_metadata")
+OBS_PIN = os.getenv("CPF_PIN_OBSERVATIONS", "tfujs/cpf_observations")
+REF_PIN = os.getenv("CPF_PIN_REFERENCE", "tfujs/cpf_country_reference")
+META_PIN = os.getenv("CPF_PIN_METADATA", "tfujs/cpf_metadata")
 
 # Keys stored inside the metadata pin that map to named Snapshot fields.
 _NAMED_META_KEYS = ("indicator_metadata", "selection", "records", "generated_at")
