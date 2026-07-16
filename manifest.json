@@ -20,10 +20,13 @@
   },
   "files": {
     "requirements.txt": {
-      "checksum": "26b27e1b3c8c186705baefcf369fc6c5"
+      "checksum": "b90f00f5997cfd8c46e8bf82a660b475"
+    },
+    ".claude/settings.local.json": {
+      "checksum": "bed4c0df36bfeaa014926f7e0b41ba50"
     },
     ".claude/skills/learning-opportunities/resources/orientation.md": {
-      "checksum": "43e4f8a8b1cf336fd68a56f2c6d4614c"
+      "checksum": "5f3a02082fa5dd09797187191cc0939e"
     },
     ".claude/skills/quarto-expert/references/extensions-and-filters.md": {
       "checksum": "47445d4e1d01848a4432edb51a782aa2"
@@ -38,16 +41,16 @@
       "checksum": "b86798995d3c001ce8b3fbb833c44af4"
     },
     ".coverage": {
-      "checksum": "4b11eaba941acefb2934ab4d9eb641ff"
+      "checksum": "454d4326b93f5683e8806727560f9568"
     },
     ".gitignore": {
-      "checksum": "e1ad648b21f5189ef4077e6050cad2ab"
+      "checksum": "968b9e3a380600b9ff514f8c4fc29d83"
     },
     ".posit/publish/cpf-api-LAHU.toml": {
-      "checksum": "c8e170f68a4aa3f796f7883647eeaf6f"
+      "checksum": "31f6f4c0b27fddb5eb715dd1c789a19b"
     },
     ".posit/publish/deployments/deployment-MFAC.toml": {
-      "checksum": "d96443dda8a24705f2292f2af4a5f7c8"
+      "checksum": "f740590abf22bb6e3ff2ae98270af1be"
     },
     ".pytest_cache/.gitignore": {
       "checksum": "85757ff2adfbaf633a1dd16a265f8826"
@@ -59,28 +62,25 @@
       "checksum": "11c87436abd496719b2727c87d217993"
     },
     ".pytest_cache/v/cache/lastfailed": {
-      "checksum": "99914b932bd37a50b983c5e7c90ae93b"
+      "checksum": "0f31c86b7a3e9584b8f884795c3f6091"
     },
     ".pytest_cache/v/cache/nodeids": {
-      "checksum": "3980e6c7793a99e2f4188d1ab09e3cfe"
+      "checksum": "d2bdd27ae863ec851485f6c17d01dbdd"
     },
     ".vscode/launch.json": {
       "checksum": "113db6b680776c48187f62ab53629513"
     },
     "CLAUDE.md": {
-      "checksum": "057f74f3381effaeade6d04e4d399503"
+      "checksum": "8d216539e08965815d378e4dda579f31"
     },
     "QUESTIONS.md": {
       "checksum": "16202226c552c72b87769e59f125bd99"
     },
-    "README.html": {
-      "checksum": "26f0680a5d939a9b7dfec43b7b04aef3"
-    },
     "README.md": {
-      "checksum": "ca1d3c2801d12a0c132129ffdae30753"
+      "checksum": "0e3f85aaf3388df6980032837a3681e9"
     },
-    "README_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
-      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    "README_files/libs/bootstrap/bootstrap-efbb37e9afcc02144ebbc7afd12a776f.min.css": {
+      "checksum": "efbb37e9afcc02144ebbc7afd12a776f"
     },
     "README_files/libs/bootstrap/bootstrap-icons.css": {
       "checksum": "886da841d7421705f715f600c5ff11bb"
@@ -103,11 +103,11 @@
     "README_files/libs/quarto-html/popper.min.js": {
       "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
     },
-    "README_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
-      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    "README_files/libs/quarto-html/quarto-syntax-highlighting-845c23b38eaddc0f92fda52bfe77a8c8.css": {
+      "checksum": "845c23b38eaddc0f92fda52bfe77a8c8"
     },
     "README_files/libs/quarto-html/quarto.js": {
-      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+      "checksum": "6f4245742deb3cc92337dbe2701ccfe1"
     },
     "README_files/libs/quarto-html/tabsets/tabsets.js": {
       "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
@@ -122,7 +122,31 @@
       "checksum": "a6982bd257eed65644a280d7e8f47534"
     },
     "aggregation_exclusions.yaml": {
-      "checksum": "9d6cf81059ceed47350f4dc442d7176c"
+      "checksum": "00b6c64b2e1081193d67a174966aea97"
+    },
+    "data/pins/cpf_country_reference/20260715T144904Z-06cd6/cpf_country_reference.parquet": {
+      "checksum": "90ce7589a94aef258d3e075c832f3350"
+    },
+    "data/pins/cpf_country_reference/20260715T144904Z-06cd6/data.txt": {
+      "checksum": "1e42b5bb58c5c4d8c61807a9db6a8169"
+    },
+    "data/pins/cpf_metadata/20260715T144904Z-c6170/cpf_metadata.json": {
+      "checksum": "55009c6782d2323ffd0f59131d848144"
+    },
+    "data/pins/cpf_metadata/20260715T144904Z-c6170/data.txt": {
+      "checksum": "2ccd1295c68e9ee572b988a8efa16e66"
+    },
+    "data/pins/cpf_metadata/20260715T170316Z-a6d32/cpf_metadata.json": {
+      "checksum": "747de4a69b27f8c18dc4cf61234357f4"
+    },
+    "data/pins/cpf_metadata/20260715T170316Z-a6d32/data.txt": {
+      "checksum": "2ebd7c80ee9cc79091a700143716261e"
+    },
+    "data/pins/cpf_observations/20260715T144904Z-b85d5/cpf_observations.parquet": {
+      "checksum": "74861677542fa9042491de846124c369"
+    },
+    "data/pins/cpf_observations/20260715T144904Z-b85d5/data.txt": {
+      "checksum": "5d5ec636e4a98b1163191cefd956aee2"
     },
     "docs/excel-logic.md": {
       "checksum": "b18ed5d7a43410a5777a380a89704cd0"
@@ -135,6 +159,195 @@
     },
     "docs/superpowers/plans/2026-03-27-v2-api-refactoring.md": {
       "checksum": "82b99ba5eed2569544cb06c79f9d8c98"
+    },
+    "docs/superpowers/plans/2026-04-07-json-country-reference.md": {
+      "checksum": "98b23afe61bf2bd7fab49900e3bc13fc"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor.html": {
+      "checksum": "3272e998df7c167c80a1fac60926976d"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor.md": {
+      "checksum": "79d7f2ec548437b5a9e4b8c93c2815ce"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "docs/superpowers/plans/2026-04-08-classification-codes-refactor_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "docs/superpowers/plans/2026-04-08-remove-v2-naming.md": {
+      "checksum": "46ec41fbccb2288f2c7507f2756a54b7"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design.html": {
+      "checksum": "a5a9946996ac50323536a295b6446f72"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design.md": {
+      "checksum": "c032d7c0df18fe7a96f31bccba52d8a1"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design.html": {
+      "checksum": "48c8a642b7263d2ff4a2453528523ab5"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design.md": {
+      "checksum": "7846a47a567f4c7b0099daec6a04fc1d"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "docs/superpowers/specs/2026-04-07-json-country-reference-design_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design.html": {
+      "checksum": "4e98ab5d0e1cb62db371736cd518201c"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design.md": {
+      "checksum": "26df781f0ffa70f7217faa5eb9f839c5"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css": {
+      "checksum": "9e3ffae467580fdb927a41352e75a2e0"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/bootstrap/bootstrap-icons.css": {
+      "checksum": "886da841d7421705f715f600c5ff11bb"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/bootstrap/bootstrap-icons.woff": {
+      "checksum": "efe54401ef52214fd3b701e23ff88c5f"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/bootstrap/bootstrap.min.js": {
+      "checksum": "e2b09c06f0e714b6144a6788a28e3950"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/clipboard/clipboard.min.js": {
+      "checksum": "15f52a1ee547f2bdd46e56747332ca2d"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/anchor.min.js": {
+      "checksum": "91bcf6cd1fd88fec3f109811e5fc3546"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/axe/axe-check.js": {
+      "checksum": "b4f6a44157bfe20b68b69aabf2f8125d"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/popper.min.js": {
+      "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/quarto-syntax-highlighting-ed96de9b727972fe78a7b5d16c58bf87.css": {
+      "checksum": "ed96de9b727972fe78a7b5d16c58bf87"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/quarto.js": {
+      "checksum": "a65a7780c10232b6515cdfb8beaaa221"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/tabsets/tabsets.js": {
+      "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/tippy.css": {
+      "checksum": "ebd6f8ce46a677e1a4f5f8a8317109a9"
+    },
+    "docs/superpowers/specs/2026-04-07-missing-heatmap-design_files/libs/quarto-html/tippy.umd.min.js": {
+      "checksum": "d828775275749701b48bd9d958814111"
+    },
+    "docs/superpowers/specs/2026-04-08-remove-v2-naming-design.md": {
+      "checksum": "28f48e5b5a2358859b24b8af44a1d6e6"
     },
     "docs/v2-refactoring-spec.html": {
       "checksum": "bce846b260546f9825b538a1d562630e"
@@ -247,14 +460,8 @@
     "htmlcov/z_a44f0ac069e85531_test_utils_py.html": {
       "checksum": "a6d4400887c2bfe18df420ffa327bdc9"
     },
-    "indicators.yaml": {
-      "checksum": "0d1b4bfee9fc4be8983dcdf7fa1d7523"
-    },
-    "inputs/GRID_Master_Yemen_U2.xlsx": {
-      "checksum": "a1baca5aeec1d2b613b5a50a937e9a19"
-    },
-    "inputs/GRID_Master_Yemen_U3.xlsx": {
-      "checksum": "740d76045d51aa0f8cd5aa31bfe0e79a"
+    "inputs/GRID_Master_Planet.xlsx": {
+      "checksum": "8947e9e1dc6ab8fb66649d447e643fac"
     },
     "inputs/GRID_Master_mock_data.xlsx": {
       "checksum": "94c51b861a52c963cf27183194cb7020"
@@ -262,20 +469,29 @@
     "inputs/bchmrk.csv": {
       "checksum": "f8a53a691cb59dc7bc5bb06b192adf0b"
     },
-    "inputs/cpf-indicators-groups.csv": {
-      "checksum": "c851232d81234c4f72efe217e3946c98"
+    "inputs/reference/fmr-economies.json": {
+      "checksum": "ae35aea1d888c37222692648bd16760f"
     },
-    "inputs/indicator_catalogue.csv": {
-      "checksum": "1edb20c59b0820173b69273c72f94db0"
+    "inputs/reference/fmr-income-classification.json": {
+      "checksum": "d38016288729745a7ba3316c090edd9b"
+    },
+    "inputs/reference/fmr-income-groups.json": {
+      "checksum": "a808f5f53fece0d9ed973cdfbef70a2a"
+    },
+    "inputs/reference/fmr-region-classification.json": {
+      "checksum": "e7f7df581fa5528636d8eb4de5f0118b"
+    },
+    "inputs/reference/fmr-regions.json": {
+      "checksum": "e251159b87093a03bc9d389db9e0ed9e"
+    },
+    "local_utils.py": {
+      "checksum": "61000343bc96240ca3ab1dea149fb4c1"
     },
     "main.py": {
-      "checksum": "b81cd27cc1a6dbb2f5aed86ebdaa8f43"
-    },
-    "project.instructions.md": {
-      "checksum": "3fb289affedfb9ecb9ea8f8ed9f7c2c0"
+      "checksum": "89615edc10515c7d7fd5f82729a0e608"
     },
     "pyproject.toml": {
-      "checksum": "3d1f68e0f45cd9d2073b5db0ff124579"
+      "checksum": "9c4ac9ec109ae79d4dbccef4b83875b9"
     },
     "requirements-dev.txt": {
       "checksum": "fe1a68872a55c983ffbb544a592d0f34"
@@ -287,37 +503,58 @@
       "checksum": "7c83332f4afbb3e6937e0feb5d2c070c"
     },
     "src/__pycache__/analysis.cpython-311.pyc": {
-      "checksum": "f123ec7c08dfcae8f30bb7203ec3dbda"
+      "checksum": "e2816e3bf85fb503b300253869fe258f"
+    },
+    "src/__pycache__/analysis2.cpython-311.pyc": {
+      "checksum": "2a8de4ee8e8b6edf87a0d8a663e3e286"
+    },
+    "src/__pycache__/benchmarking.cpython-311.pyc": {
+      "checksum": "803ec97632dadd86bea402cd8c89c0e7"
+    },
+    "src/__pycache__/data360_client.cpython-311.pyc": {
+      "checksum": "62e8da701bb4f1dd1cc66cd685ad66d7"
     },
     "src/__pycache__/data_inputs.cpython-311.pyc": {
-      "checksum": "ebd0fa6f9b503c6361712e3697850461"
+      "checksum": "e14ff50a713180196b229b13a34a19f6"
     },
     "src/__pycache__/dev.cpython-311.pyc": {
       "checksum": "16e14e847f71a1f05d5ad9daa084e0b3"
     },
+    "src/__pycache__/indicator_yaml.cpython-311.pyc": {
+      "checksum": "e3dd58e5053709b64f2c7c82c7a9933b"
+    },
+    "src/__pycache__/pin_store.cpython-311.pyc": {
+      "checksum": "af0f9fadaf95a278f830832987d68d32"
+    },
+    "src/__pycache__/reference_client.cpython-311.pyc": {
+      "checksum": "d23516126da947d35bc24217b3c5af9e"
+    },
+    "src/__pycache__/refresh.cpython-311.pyc": {
+      "checksum": "6c9a5422fe33a8b49203ca9376a1ca81"
+    },
     "src/__pycache__/utils.cpython-311.pyc": {
-      "checksum": "437adc937a75d5629be46afb2f11a964"
+      "checksum": "42f8249d156529e371e2ca11f74edfb6"
+    },
+    "src/__pycache__/utils2.cpython-311.pyc": {
+      "checksum": "6f1926af7a5ca3bf3465e520bc924d66"
     },
     "src/analysis.py": {
-      "checksum": "2ede926bd5a601fe6b1feccbb117151d"
+      "checksum": "7626f990e0c1c222d79147c34ea84350"
     },
     "src/benchmarking.py": {
-      "checksum": "f38e12926555eb18ea8c6548e344339a"
+      "checksum": "d4cb24cd1cda5f26d6c73d7d1c6d3e77"
     },
     "src/data_inputs.py": {
-      "checksum": "e8f1ac16d00c2f659635938ff16f417c"
+      "checksum": "1dd0904d10cfe09a6da2d7e49e88401a"
     },
-    "src/dev.py": {
-      "checksum": "d849702acb0b617febfe2a4be41504fd"
-    },
-    "src/example_usage.py": {
-      "checksum": "a6aa5891324663e880771a41cc0db6a8"
+    "src/pin_store.py": {
+      "checksum": "0a2ac7a339aa05b79223824f239d9b0f"
     },
     "src/utils.py": {
-      "checksum": "08f20b0a884d2293649c6422a19a08e1"
+      "checksum": "b02a6325d57b12746322667ac8171475"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "f1772ea0a3978ef45da91ad1d50be15d"
+      "checksum": "b16dc246a03d138d73798d7909183c3f"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc.29992": {
       "checksum": "0b468f9cb7d75d918e71785eda05f39e"
@@ -326,40 +563,82 @@
       "checksum": "0b468f9cb7d75d918e71785eda05f39e"
     },
     "tests/__pycache__/test_analysis.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "45a9a084abd367e9b42ab0a6f57f755c"
+      "checksum": "97f02246ce3bfb523f1e98a3a3c38be1"
+    },
+    "tests/__pycache__/test_analysis2.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "d26e27b6c4aa7e7d66c6b84018752527"
+    },
+    "tests/__pycache__/test_benchmarking.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "e6adc2dd90380318d3db9ca6af9efa0d"
+    },
+    "tests/__pycache__/test_data360_client.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "9eb99463ff0642891e5d8b810db0ef1c"
     },
     "tests/__pycache__/test_data_inputs.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "6fe660f91c3798691ae5157854e6e4aa"
+      "checksum": "79410b72322096d5e8194be2dc8286d3"
     },
     "tests/__pycache__/test_dev.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "30a5563f7d9b3d3951053820fa2a2182"
     },
+    "tests/__pycache__/test_indicator_yaml.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "a60a2fd85ae05e7e397de5136eda7a2c"
+    },
     "tests/__pycache__/test_main.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "f08a7104b3d7ee75674fecd5a49c47ed"
+      "checksum": "0574e3ccb3e431b79d9e906e3b2223c2"
+    },
+    "tests/__pycache__/test_pin_store.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "4cd16414678923e910ec1400cdc16d84"
+    },
+    "tests/__pycache__/test_reference_client.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "c472aa2ecafc26da4ddf84ef876c41c3"
+    },
+    "tests/__pycache__/test_refresh.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "9147d9924cc56a2fc0948a78c6f33d1a"
     },
     "tests/__pycache__/test_utils.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "87284626e56818275e370f6c8f09d570"
+      "checksum": "67edf990158696955ca26104a8aa9b1b"
+    },
+    "tests/__pycache__/test_utils2.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "ac6f860c3c9e318ae9e84379cb39b45c"
     },
     "tests/conftest.py": {
-      "checksum": "7ffa4daf24d5bd64f439856436f3c1de"
+      "checksum": "18df255f3c88f32df4d74ef78ad3be62"
+    },
+    "tests/fixtures/enriched_planet.yaml": {
+      "checksum": "5953786b23b1b8f4ea3a8132f0edf6f8"
+    },
+    "tests/fixtures/reference/fmr-economies.json": {
+      "checksum": "fd675b7aa24070522ff8b84c07499358"
+    },
+    "tests/fixtures/reference/fmr-income-classification.json": {
+      "checksum": "f95e7b77ce56dc8b973a544029509b7c"
+    },
+    "tests/fixtures/reference/fmr-income-groups.json": {
+      "checksum": "4426e1a16757f87788fc4737bd518014"
+    },
+    "tests/fixtures/reference/fmr-region-classification.json": {
+      "checksum": "a0a15cee137c9bd43d7952fc6d2cfab7"
+    },
+    "tests/fixtures/reference/fmr-regions.json": {
+      "checksum": "17a556a1f2b018a5bfc197d3c410275f"
     },
     "tests/test_analysis.py": {
-      "checksum": "c16e26c1d639e4e23ebd53ff49b3cf3c"
+      "checksum": "6f399eeaa6128d5b40d8e3eaa280b822"
     },
     "tests/test_benchmarking.py": {
-      "checksum": "53b8b6b9c3e810cc3fe21517697d2145"
+      "checksum": "570966013d037842f50ccd182572abe4"
     },
     "tests/test_data_inputs.py": {
-      "checksum": "fd77c935939d1db6e3a0366b6fbb6532"
-    },
-    "tests/test_dev.py": {
-      "checksum": "7b460bf23f3e94fca44a566f676394d7"
+      "checksum": "6b75855ae6c6e8f2f302c15996fc2f35"
     },
     "tests/test_main.py": {
-      "checksum": "3a4725e4fd140577ee5948e095b51b0a"
+      "checksum": "bc2f3a341ce8aa30b8961c8e5d56eff4"
+    },
+    "tests/test_pin_store.py": {
+      "checksum": "4b29df4dd36d72b14ba9635fbee7f0b4"
     },
     "tests/test_utils.py": {
-      "checksum": "65992325d3317adfc2e70973b66a3223"
+      "checksum": "0e081518bf0694cdd3d9062d327e82d9"
     },
     "uv.lock": {
       "checksum": "557a1d8da964e348b3c0208a7eb85ae1"

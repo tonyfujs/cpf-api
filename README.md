@@ -21,7 +21,7 @@ uv pip install -r requirements.txt
 
 ### 3. Populate the data pins
 
-Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes them as three **pins** this API reads at startup: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`.
+Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes them as three **pins** this API reads at startup: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`. (These names are defined in the code at `src/pin_store.py` — see [Where the pin names are defined](#where-the-pin-names-are-defined).)
 
 For local development, run that job to write a local folder board, then point this API at it (see step 4):
 
@@ -125,6 +125,18 @@ Indicator data is pulled from the **Data360 API** by the standalone **cpf-data36
 Fetching Data360 observations and the FMR reference, and publishing the three pins, is done by the standalone **cpf-data360-sync** repo (a scheduled Posit Connect Quarto job), decoupled from this API. This repo only *reads* the pins. See that repo for the pipeline (`cpf_sync/`), the pin contract, and deployment/scheduling.
 
 - **`src/pin_store.py`** — the `pins`-backed read seam here: `read_snapshot(get_board())` loads the three pins (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`).
+
+### Where the pin names are defined
+
+The three pin names live in **exactly one place** — [`src/pin_store.py`](src/pin_store.py) (lines 32–34) — as module-level constants, each overridable by an environment variable:
+
+```python
+OBS_PIN  = os.getenv("CPF_PIN_OBSERVATIONS", "cpf_observations")
+REF_PIN  = os.getenv("CPF_PIN_REFERENCE",    "cpf_country_reference")
+META_PIN = os.getenv("CPF_PIN_METADATA",     "cpf_metadata")
+```
+
+These constants are the **single source of truth** for the pin names: `read_snapshot()` / `write_snapshot()` reference them, and no other file hard-codes the strings. `main.py` reads the pins via `read_snapshot(get_board())` at startup and never touches the names directly. To read differently-named pins — e.g. the qualified `<owner>/<pin>` names a Connect board uses — set the `CPF_PIN_*` env vars; no code change is needed.
 
 ### `main.py` — FastAPI application
 
@@ -253,7 +265,7 @@ graph TD
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `read_snapshot(get_board())` to load the observations, reference, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/indicators`, `/regions`, `/income_groups` record tables. The pins themselves are produced by the refresh job (`python -m src.refresh`).
+`main.py` calls `read_snapshot(get_board())` to load the observations, reference, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/indicators`, `/regions`, `/income_groups` record tables. The pins themselves are produced by the standalone **cpf-data360-sync** job (see that repo), not by this API.
 
 ## Worked example
 

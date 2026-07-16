@@ -22,14 +22,13 @@ src/
   analysis.py         # Layer 3 – Orchestration: runs full analysis for one country
 
 main.py               # FastAPI app: reads pins at startup, wraps preprocess_data()
-scripts/generate_enriched_yaml.py  # One-time: xlsx -> enriched YAML (feeds cpf-indicator-selection)
 ```
 
 ### Layer responsibilities
 
 **Data acquisition (separate repo)** – fetching Data360 + FMR and publishing the three pins (`cpf_observations`, `cpf_country_reference`, `cpf_metadata`) is done by the standalone **cpf-data360-sync** job. This repo only reads them; see that repo for the pipeline and the pin contract.
 
-**`src/pin_store.py`** – read seam over the `pins` library. `board_folder` locally, `board_connect` on Posit Connect (env `CPF_PINS_BOARD`). `read_snapshot` loads the three pins at startup (`write_snapshot` is retained only for its round-trip test).
+**`src/pin_store.py`** – read seam over the `pins` library. `board_folder` locally, `board_connect` on Posit Connect (env `CPF_PINS_BOARD`). `read_snapshot` loads the three pins at startup (`write_snapshot` is retained only for its round-trip test). The pin names are defined here as the module constants `OBS_PIN` / `REF_PIN` / `META_PIN` (env-overridable via `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`) — the single source of truth for the pin names.
 
 **`src/data_inputs.py`** – FMR reference parsing + classification helpers (no Excel):
 - `load_country_reference(payloads)` → country classification reference DataFrame
@@ -84,7 +83,7 @@ CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main
 
 Swagger UI is available at http://127.0.0.1:8000/docs once the server is running.
 
-Key environment variables: `CPF_INDICATOR_YAML` (local enriched YAML path; else GitHub), `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), `CPF_PILLAR` (default `planet`), `CPF_TIME_FROM` (default 2000). On Posit Connect: `CPF_PINS_BOARD=connect` + `CONNECT_SERVER` + `CONNECT_API_KEY`.
+Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), and the pin-name overrides `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` (defined in `src/pin_store.py`). On Posit Connect: `CPF_PINS_BOARD=connect` + `CONNECT_SERVER` + `CONNECT_API_KEY` (the latter two read by the `pins` library). Indicator-selection and fetch settings (`CPF_INDICATOR_YAML`, `CPF_PILLAR`, `CPF_TIME_FROM`) now live with the cpf-data360-sync job.
 
 ## Key Domain Concepts
 
@@ -101,7 +100,7 @@ Key environment variables: `CPF_INDICATOR_YAML` (local enriched YAML path; else 
 ## Adding or Modifying Indicators
 
 1. Add the indicator to the enriched `indicator-selection.yaml` (upstream `WB-DECIS/cpf-indicator-selection`, consumed by cpf-data360-sync) under `planet: <sector_key>:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`.
-2. Resolve `dataset_id` from the Data360 metadata endpoint — it is **not** the code prefix (e.g. `AG_SH_OFFFR` lives in `WB_AFS`). `scripts/generate_enriched_yaml.py` does this when regenerating from the diagnostic xlsx.
+2. Resolve `dataset_id` from the Data360 metadata endpoint — it is **not** the code prefix (e.g. `AG_SH_OFFFR` lives in `WB_AFS`). The **cpf-data360-sync** job performs this resolution when it builds the pins.
 3. Re-run the **cpf-data360-sync** job to republish the pins. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` here are needed unless the formula logic differs.
 
 ## Deployment
