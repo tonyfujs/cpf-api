@@ -1,7 +1,28 @@
 # Plan — add `indicator_id` to the `/indicators` endpoint
 
-Status: **proposed, not implemented.** Parked pending a review of the
-dependencies between cpf-indicator-selection → cpf-data360-sync → cpf-api.
+Status: **SUPERSEDED — do not implement as written.**
+
+The dependency review this plan was parked for has now happened, and it changed
+the decision. `indicator_id` was added to the sync job's **`records`**, not to
+`indicator_metadata`, so **cpf-api needs no code change at all** — `main.py`
+already serves `records` verbatim. Do **not** add the `main.py:48` projection
+described in Part 2 below.
+
+Why the change:
+
+1. **Wrong layer.** `records` *is* the `/indicators` payload. `indicator_metadata`
+   is the analysis layer's computation dict — `analysis.py` and `benchmarking.py`
+   read only `direction`, `sector`, `full_name`, `label`, `sub_category` from it.
+   `indicator_id` participates in no calculation. Putting it in `metadata` and then
+   projecting it onto `records` moves it to where it was needed all along.
+2. **The degradation was backwards.** cpf-report's guard (`app_server.R:34-36`) is a
+   *presence* check. The projection would make `indicator_id` present-but-`null` on
+   every row during deploy skew, passing the guard on worthless data and falling
+   through to jsonlite's all-null column handling — which can yield the literal
+   string `"NULL"` in every URL. Keeping the key on `records` means it is either
+   present and correct, or absent and the guard trips cleanly. Both paths verified.
+
+Retained below for the dependency map and the reasoning that led here.
 
 ## Context
 

@@ -119,9 +119,13 @@ def get_data(
 def get_indicators():
     """
     Return the selected indicators as a list of records with ``short_name``,
-    ``full_name``, ``sector``, ``direction``, ``sub_category`` and ``label``
-    columns (ingestible as a DataFrame). Only indicators served by the current
-    snapshot are included.
+    ``indicator_id``, ``full_name``, ``sector``, ``direction``, ``sub_category``
+    and ``label`` columns (ingestible as a DataFrame). Only indicators served by
+    the current snapshot are included.
+
+    ``indicator_id`` is the Data360 indicator code (e.g.
+    ``WB_WDI_AG_YLD_CREL_KG``). It is absent from records published by
+    cpf-data360-sync before that field was added, so treat it as optional.
     """
     return JSONResponse(content=_indicator_records)
 

@@ -39,6 +39,8 @@ main.py               # FastAPI app: reads pins at startup, wraps preprocess_dat
 
 Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label}}`), the ordered selection, and the `/indicators` records are read from the `cpf_metadata` pin (produced by cpf-data360-sync).
 
+The `/indicators` records carry an extra `indicator_id` (the Data360 indicator code) that `indicator_metadata` does not. That is deliberate: `indicator_metadata` is the analysis layer's computation dict, and `indicator_id` is presentation-only — the report uses it to link each indicator to its Data360 page. `main.py` serves `records` verbatim, so the field needs no handling here.
+
 **`src/utils.py`** – pure functions with no I/O, each replicating an Excel formula or pattern:
 - Best-year selection (`get_best_year_for_indicator`)
 - Percentile rank (`percentile_rank_inc`, `directional_percentile_rank`)

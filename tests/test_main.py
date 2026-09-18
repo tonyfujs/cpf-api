@@ -35,9 +35,11 @@ def main_module(analysis_data, analysis_ref):
         },
     }
     selection = ["cereal_yield", "water_stress_withdrawal_ratio"]
+    # Mirrors production: the pin's records carry indicator_id, the metadata does not.
     records = [
-        {"short_name": k, "full_name": v["full_name"], "sector": v["sector"],
-         "direction": v["direction"], "sub_category": v["sub_category"], "label": v["label"]}
+        {"short_name": k, "indicator_id": f"ID_{k}", "full_name": v["full_name"],
+         "sector": v["sector"], "direction": v["direction"],
+         "sub_category": v["sub_category"], "label": v["label"]}
         for k, v in indicator_metadata.items()
     ]
     snap = Snapshot(
@@ -127,6 +129,25 @@ class TestIndicatorsEndpoint:
     def test_only_selected_indicators(self, client):
         names = {r["short_name"] for r in client.get("/indicators").json()}
         assert names == {"cereal_yield", "water_stress_withdrawal_ratio"}
+
+    def test_serves_indicator_id_from_the_pin_records(self, client):
+        # The report builds its Data360 links off this field; main.py must pass
+        # records through untouched rather than projecting the value itself.
+        data = client.get("/indicators").json()
+        assert all(r["indicator_id"] == f"ID_{r['short_name']}" for r in data)
+
+    def test_tolerates_records_published_without_indicator_id(self, main_module):
+        # A pin published before cpf-data360-sync added the field: the key is
+        # simply absent, startup is clean, and the report's guard renders plain
+        # text. No null-filled column, which would defeat that guard.
+        from fastapi.testclient import TestClient
+
+        legacy = [{k: v for k, v in rec.items() if k != "indicator_id"}
+                  for rec in main_module._indicator_records]
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(main_module, "_indicator_records", legacy)
+            data = TestClient(main_module.app).get("/indicators").json()
+        assert data and not any("indicator_id" in r for r in data)
 
 
 class TestGetDataEndpoint:

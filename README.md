@@ -98,7 +98,7 @@ Given a target country, the API answers the question: *how does this country per
 | Endpoint | Description |
 |---|---|
 | `GET /get_data?country=<ISO3>` | Full analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
-| `GET /indicators` | Returns the active indicators (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`), as selected by the enriched `indicator-selection.yaml`. |
+| `GET /indicators` | Returns the active indicators (`short_name`, `indicator_id`, `full_name`, `sector`, `direction`, `sub_category`, `label`), as selected by the enriched `indicator-selection.yaml`. `indicator_id` is the Data360 indicator code, served straight from the `cpf_metadata` pin's `records`. |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
 | `GET /income_groups` | Returns the income group abbreviation table (`income_group_id`, `income_group_name`). |
 | `GET /countries[?country_code=<ISO3>]` | Returns the country reference table. Optionally filtered to a single ISO-3 country. |
