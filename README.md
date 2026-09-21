@@ -1,5 +1,57 @@
 # CPF Data Analysis API
 
+## Where this fits
+
+This API is the **third of four repositories** behind the CPF Planet diagnostics. Upstream,
+the [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job publishes the three
+pins this service reads at startup, built from the indicator list in
+[`cpf-indicator-selection`](https://github.com/WB-DECIS/cpf-indicator-selection). Downstream,
+the [`cpf-report`](https://github.com/WB-DECIS/cpf-report) Shiny app is the only consumer of
+these endpoints.
+
+<!-- Diagram mirrored from cpf-report/README.md — update all four repos together. -->
+
+```mermaid
+flowchart LR
+    subgraph ext["External sources"]
+        direction TB
+        d360[("Data360 API")]
+        fmr[("WB SDMX FMR")]
+    end
+
+    sel["cpf-indicator-selection<br/>indicator-selection.yaml"]
+    sync["cpf-data360-sync<br/>scheduled Quarto job"]
+    pins[("Connect pins board<br/>3 pins")]
+    api["cpf-api<br/>FastAPI"]
+    rep["cpf-report<br/>R / Shiny app"]
+    user(["Browser"])
+
+    sel -->|"raw.githubusercontent, main branch"| sync
+    d360 -->|"observations"| sync
+    fmr -->|"country reference"| sync
+    sync -->|"writes on every render"| pins
+    pins -->|"read ONCE at API startup"| api
+    api -->|"HTTPS + Authorization: Key"| rep
+    rep --> user
+
+    classDef repo fill:#5DA5DA,stroke:#2d6a9f,color:#fff
+    classDef store fill:#BFBD3B,stroke:#8a881f,color:#000
+    classDef extsrc fill:#eeeeee,stroke:#999999,color:#000
+    classDef here fill:#a32c1f,stroke:#5c180f,color:#fff,stroke-width:3px
+    class sel,sync,api,rep repo
+    class pins store
+    class d360,fmr extsrc
+    class api here
+```
+
+> **The whole chain — contracts, environment variables, what to re-run when an indicator
+> changes, and the known sharp edges — is documented once, in
+> [cpf-report → System architecture](https://github.com/WB-DECIS/cpf-report#system-architecture).**
+>
+> The one most likely to bite you here: **this service reads the pins once, at process
+> start** (`main.py:43`). A successful sync render does not reach a running API until the
+> Connect content is restarted.
+
 ## For git-backed deployments on PositConnect
 Run the following command, commit and push the output after each update that needs to be published:
 `rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
@@ -131,12 +183,14 @@ Fetching Data360 observations and the FMR reference, and publishing the three pi
 The three pin names live in **exactly one place** — [`src/pin_store.py`](src/pin_store.py) (lines 32–34) — as module-level constants, each overridable by an environment variable:
 
 ```python
-OBS_PIN  = os.getenv("CPF_PIN_OBSERVATIONS", "cpf_observations")
-REF_PIN  = os.getenv("CPF_PIN_REFERENCE",    "cpf_country_reference")
-META_PIN = os.getenv("CPF_PIN_METADATA",     "cpf_metadata")
+OBS_PIN  = os.getenv("CPF_PIN_OBSERVATIONS", "tfujs/cpf_observations")
+REF_PIN  = os.getenv("CPF_PIN_REFERENCE",    "tfujs/cpf_country_reference")
+META_PIN = os.getenv("CPF_PIN_METADATA",     "tfujs/cpf_metadata")
 ```
 
 These constants are the **single source of truth** for the pin names: `read_snapshot()` / `write_snapshot()` reference them, and no other file hard-codes the strings. `main.py` reads the pins via `read_snapshot(get_board())` at startup and never touches the names directly. To read differently-named pins — e.g. the qualified `<owner>/<pin>` names a Connect board uses — set the `CPF_PIN_*` env vars; no code change is needed.
+
+The defaults are **owner-qualified** (`tfujs/…`), because that is how a Posit Connect board addresses a pin. The [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job that *writes* these pins defaults to the **unqualified** names (`cpf_observations`, …) — correct for its side, since Connect qualifies a pin by its publishing account. Reading a local folder board written by that job therefore needs the `CPF_PIN_*` overrides; see [cpf-report → Verifying the chain locally](https://github.com/WB-DECIS/cpf-report#verifying-the-chain-locally).
 
 ### `main.py` — FastAPI application
 
