@@ -2,8 +2,18 @@
 
 import pandas as pd
 import pins
+import pytest
 
+import src.pin_store
 from src.pin_store import Snapshot, read_snapshot, write_snapshot
+
+
+@pytest.fixture(autouse=True)
+def _bare_pin_names(monkeypatch):
+    """A folder board accepts only bare pin names; the defaults are owner-qualified for Connect."""
+    monkeypatch.setattr(src.pin_store, "OBS_PIN", "cpf_observations")
+    monkeypatch.setattr(src.pin_store, "REF_PIN", "cpf_country_reference")
+    monkeypatch.setattr(src.pin_store, "META_PIN", "cpf_metadata")
 
 
 def _make_data():
