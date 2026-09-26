@@ -202,6 +202,9 @@ def test_registry_orders_themes_and_keeps_the_index_fields():
     assert infra.selection == ["access_to_electricity", "safely_managed_drinking_water", "internet_users"]
     assert infra.records == _infra_metadata()["records"]
     assert list(registry.ref["country_code"]) == ["PER"]
+    # The index's own generated_at ("2026-09-21…", from _entry), not the metadata
+    # pin's ("2026-07-15…", from _planet_metadata) — proves the index value wins.
+    assert registry.themes["planet"].generated_at == "2026-09-21T06:00:00+00:00"
 
 
 def test_registry_uses_the_index_pin_names_verbatim(monkeypatch):
@@ -298,6 +301,9 @@ def test_legacy_pins_are_ignored_without_the_flag():
 def test_legacy_mode_serves_the_legacy_pins_as_planet(monkeypatch):
     monkeypatch.setenv("CPF_LEGACY_PINS", "1")
     board = _legacy_board()
+    # Stale codes, unlike the shared reference's ("LCN"/"UMC" for PER) — so the
+    # assertions below can only pass if load_registry() reclassifies from the reference.
+    board.pins["cpf_observations"] = _make_data().assign(region_code="SSF", income_group_code="LIC")
 
     registry = load_registry(board)
 
@@ -308,6 +314,7 @@ def test_legacy_mode_serves_the_legacy_pins_as_planet(monkeypatch):
         "Planet", 1, "2026-07-15T00:00:00+00:00")
     assert planet.selection == ["cereal_yield"]
     assert planet.data.loc[0, "region_code"] == "LCN"
+    assert planet.data.loc[0, "income_group_code"] == "UMC"
 
 
 def test_theme_exclusions_come_from_sector_mean():

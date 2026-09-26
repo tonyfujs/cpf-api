@@ -241,6 +241,12 @@ class TestGetDataEndpoint:
         assert resp.status_code == 422
         assert resp.json() == {"detail": "Unknown theme 'people'. Valid themes: planet, infrastructure"}
 
+    def test_unknown_theme_with_unknown_country_returns_422_not_404(self, client):
+        """Theme validation runs before the country lookup, so an unknown theme wins."""
+        resp = client.get("/get_data", params={"country": "ZZZ", "theme": "people"})
+        assert resp.status_code == 422
+        assert resp.json() == {"detail": "Unknown theme 'people'. Valid themes: planet, infrastructure"}
+
     def test_country_without_data_in_the_theme_returns_404(self, client):
         assert client.get("/get_data", params={"country": "TZA"}).status_code == 200
         resp = client.get("/get_data", params={"country": "TZA", "theme": "infrastructure"})
