@@ -62,7 +62,7 @@ Two git-backed Connect contents run this API, one per branch:
 
 The code is the same on both; only `CPF_PIN_THEMES` differs, because every other pin name comes from the index (see [Data pins on Connect](#data-pins-on-connect)).
 
-Branch workflow: feature branch from `DEV` → PR into `DEV` (tests green) → Connect redeploys `dev-cpf-api` → check the DEV chain → PR `DEV` → `main` → `cpf-api` redeploys. Hotfixes: branch from `main`, PR into `main`, then merge `main` back into `DEV`. Both branches are protected: PRs required, CODEOWNERS review.
+Branch workflow: feature branch from `DEV` → PR into `DEV` (tests green) → Connect redeploys `dev-cpf-api` → check the DEV chain → PR `DEV` → `main` → `cpf-api` redeploys. Hotfixes: branch from `main`, PR into `main`, then merge `main` back into `DEV`. Both branches are to be protected (repository owner): PRs required, CODEOWNERS review.
 
 `manifest.json` is regenerated on the feature branch and travels with the PRs. Run the following command and commit the output whenever an update changes what is deployed:
 `rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
@@ -118,6 +118,12 @@ Point the API at the pins board the sync job wrote (a local folder board for dev
 CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins CPF_PIN_THEMES=cpf_themes uvicorn main:app --reload
 ```
 
+Interim: until the multi-theme sync job ships, `cpf_themes` does not exist yet, and this command fails at startup with a `PinsError` for `cpf_themes`. Run today's sync job's folder board (bare pin names) in legacy mode instead:
+
+```bash
+CPF_LEGACY_PINS=1 CPF_PIN_OBSERVATIONS=cpf_observations CPF_PIN_REFERENCE=cpf_country_reference CPF_PIN_METADATA=cpf_metadata CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
+```
+
 > [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  (interactive Swagger UI)
 
 # Deploy to Posit Connect
@@ -161,7 +167,7 @@ The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on both 
 - on `dev-cpf-api` (tracks `DEV`): set `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes`, and after the first DEV sync render grant it viewer access to `dev_cpf_themes`, `dev_cpf_country_reference`, and each theme's `dev_cpf_observations_<theme>` and `dev_cpf_metadata_<theme>`;
 - on `cpf-api` (tracks `main`): set `CPF_PIN_THEMES=<sync-owner>/cpf_themes`, and grant it viewer access to `cpf_themes`, `cpf_country_reference`, and each theme's `cpf_observations_<theme>` and `cpf_metadata_<theme>`.
 
-The grants are manual, as for PROD. Nothing else differs between the two contents: every other pin name comes from the index.
+The grants are manual on both contents. Nothing else differs between the two contents: every other pin name comes from the index.
 
 Startup fails if the API cannot read the index or the reference. A theme whose pins it cannot read — typically because access has not been granted yet — is logged at ERROR and left out of `/themes`; startup fails only when no theme loads. Connect starts API processes on demand, so a new index or a new grant takes effect at the next process start. Restart the content to force it.
 
@@ -172,7 +178,7 @@ Startup fails if the API cannot read the index or the reference. A theme whose p
 Each step runs on `dev-cpf-api` first, is checked in the DEV app, then is promoted: PR `DEV` → `main` for code, the same variables and grants on `cpf-api` for configuration.
 
 1. Set `CPF_LEGACY_PINS=1` on the content, keeping today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`, then merge the theme-aware API into its branch (`DEV` for `dev-cpf-api`, `main` for `cpf-api`). Set the variable before the merge: the redeploy it triggers fails to start without an index otherwise. Calls without `theme` behave as before.
-2. After the multi-theme sync job has rendered on the same chain: grant the content viewer access to the new pins (`dev_cpf_themes`, `dev_cpf_country_reference`, `dev_cpf_observations_planet`, `dev_cpf_metadata_planet` on DEV; `cpf_themes`, `cpf_observations_planet`, `cpf_metadata_planet` on PROD); set `CPF_PIN_THEMES` (`<sync-owner>/dev_cpf_themes` on DEV, `<sync-owner>/cpf_themes` on PROD); remove `CPF_LEGACY_PINS`; restart.
+2. After the multi-theme sync job has rendered on the same chain: grant the content viewer access to the new pins — on DEV, `dev_cpf_themes`, `dev_cpf_country_reference`, `dev_cpf_observations_planet`, `dev_cpf_metadata_planet`; on PROD, `cpf_themes`, `cpf_observations_planet`, `cpf_metadata_planet` — the existing `cpf_country_reference` grant carries over only if the PROD index's `reference_pin` names the pin `cpf-api` already reads, otherwise grant that too. Set `CPF_PIN_THEMES` (`<sync-owner>/dev_cpf_themes` on DEV, `<sync-owner>/cpf_themes` on PROD); remove `CPF_LEGACY_PINS`; restart. If startup fails after the switch, set `CPF_LEGACY_PINS=1` again and restart — the legacy pins and the legacy `CPF_PIN_*` variables stay in place until the step-6 cleanup.
 3. For each theme added later: it is listed on `DEV` first. After the DEV sync render, grant `dev-cpf-api` viewer access to its two new `dev_*` pins, restart it (then the DEV app) and check; after promotion and the PROD render, do the same for `cpf-api` with the unprefixed pins.
 
 # What is this API about
@@ -363,7 +369,7 @@ graph TD
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `load_registry(get_board())` to load the themes index, the shared reference and each theme's observations, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/themes`, `/regions`, `/income_groups` record tables. The pins themselves are produced by the standalone **cpf-data360-sync** job (see that repo), not by this API.
+`main.py` calls `load_registry(get_board())` to load the themes index, the shared reference and each theme's observations, indicator metadata and selection from the pins, and builds the `/themes` record table directly from the returned themes; it then calls `data_inputs.configure(_ref)` to build the region/income lookups used by `/regions` and `/income_groups`. The pins themselves are produced by the standalone **cpf-data360-sync** job (see that repo), not by this API.
 
 ## Worked example
 

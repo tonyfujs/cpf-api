@@ -80,6 +80,11 @@ uv pip install -r requirements.txt
 
 # 2. Run the API against that board
 CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins CPF_PIN_THEMES=cpf_themes uvicorn main:app --reload
+
+# Interim, until the multi-theme sync job ships: cpf_themes does not exist yet, and the
+# command above fails at startup with a PinsError for cpf_themes. Run today's sync job's
+# folder board (bare pin names) in legacy mode instead:
+#    CPF_LEGACY_PINS=1 CPF_PIN_OBSERVATIONS=cpf_observations CPF_PIN_REFERENCE=cpf_country_reference CPF_PIN_METADATA=cpf_metadata CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
 ```
 
 Swagger UI is available at http://127.0.0.1:8000/docs once the server is running.
