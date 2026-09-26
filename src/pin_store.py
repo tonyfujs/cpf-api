@@ -35,6 +35,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pandas as pd
 
@@ -153,12 +154,17 @@ def read_theme(board, entry: dict, ref: pd.DataFrame) -> ThemeSnapshot:
         indicator_metadata=meta["indicator_metadata"],
         selection=meta["selection"],
         records=meta["records"],
+        exclusions=data_inputs.sector_mean_exclusions(meta["indicator_metadata"]),
     )
 
 
-def _load_legacy(board) -> Registry:
-    """Serve the single-theme pins as theme ``planet``."""
+def _load_legacy(board, exclusions_path: Path | None) -> Registry:
+    """Serve the single-theme pins as theme ``planet``, exclusions from the legacy YAML file."""
     snap = read_snapshot(board)
+    exclusions = (
+        data_inputs.load_aggregation_exclusions(exclusions_path, valid_short_names=set(snap.selection))
+        if exclusions_path is not None else set()
+    )
     planet = ThemeSnapshot(
         theme_id="planet",
         theme_name="Planet",
@@ -168,21 +174,23 @@ def _load_legacy(board) -> Registry:
         indicator_metadata=snap.indicator_metadata,
         selection=snap.selection,
         records=snap.records,
+        exclusions=exclusions,
     )
     return Registry(ref=snap.ref, themes={"planet": planet})
 
 
-def load_registry(board) -> Registry:
+def load_registry(board, legacy_exclusions_path: Path | None = None) -> Registry:
     """
     Load every theme listed in the index pin ``THEMES_PIN``, plus the shared reference.
 
     A theme whose pins cannot be read is logged at ERROR and left out. Startup
     fails if the index or the reference cannot be read, or if no theme loads.
-    ``CPF_LEGACY_PINS=1`` reads the legacy single-theme pins instead.
+    ``CPF_LEGACY_PINS=1`` reads the legacy single-theme pins instead, with the
+    sector-mean exclusions from ``legacy_exclusions_path``.
     """
     if os.getenv("CPF_LEGACY_PINS") == "1":
         logger.warning("CPF_LEGACY_PINS=1: serving the legacy pins as theme 'planet'")
-        return _load_legacy(board)
+        return _load_legacy(board, legacy_exclusions_path)
 
     index = read_index(board, THEMES_PIN)
     ref = board.pin_read(index["reference_pin"])

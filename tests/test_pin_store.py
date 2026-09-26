@@ -308,3 +308,25 @@ def test_legacy_mode_serves_the_legacy_pins_as_planet(monkeypatch):
         "Planet", 1, "2026-07-15T00:00:00+00:00")
     assert planet.selection == ["cereal_yield"]
     assert planet.data.loc[0, "region_code"] == "LCN"
+
+
+def test_theme_exclusions_come_from_sector_mean():
+    board = _theme_board()
+    board.pins["cpf_metadata_infrastructure"]["indicator_metadata"]["internet_users"]["sector_mean"] = False
+
+    registry = load_registry(board)
+
+    assert registry.themes["infrastructure"].exclusions == {"internet_users"}
+    assert registry.themes["planet"].exclusions == set()
+
+
+def test_legacy_exclusions_come_from_the_yaml_file(monkeypatch, tmp_path, caplog):
+    monkeypatch.setenv("CPF_LEGACY_PINS", "1")
+    path = tmp_path / "aggregation_exclusions.yaml"
+    path.write_text("Agriculture:\n  - cereal_yield\nClimate change:\n  - total_ghg_emissions\n")
+
+    with caplog.at_level(logging.WARNING, logger="src.data_inputs"):
+        registry = load_registry(_legacy_board(), legacy_exclusions_path=path)
+
+    assert registry.themes["planet"].exclusions == {"cereal_yield"}
+    assert "total_ghg_emissions" in caplog.text
