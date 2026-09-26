@@ -339,6 +339,7 @@ graph TD
     EP5 --> REFDF
     EP5 --> SER
 
+    RS --> CFG
     RS --> TR
     RS --> IR
     RS --> REFDF
