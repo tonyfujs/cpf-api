@@ -36,7 +36,19 @@
 - **Tests never touch the network.** Pin round-trips use `pins.board_folder(tmp_path)`. A folder board rejects names containing `/`, so the owner-qualified names of a Connect board are tested with a small dict-backed `FakeBoard`. `tests/test_main.py` keeps its pattern: patch `src.pin_store` and `src.data_inputs` inside `pytest.MonkeyPatch.context()`, then import `main` fresh.
 - **Running tests:** from the repository root, in a virtual environment with `uv pip install -r requirements.txt -r requirements-dev.txt`: `python -m pytest` (`pyproject.toml` adds `-v --tb=short` and `pythonpath = ["."]`). Baseline before Task 0: `2 failed, 169 passed, 1 warning`.
 - **Test noise:** the one warning, a `StarletteDeprecationWarning` ("Using httpx with starlette.testclient is deprecated"), comes from the installed Starlette, not from this code. Any other warning is a real problem.
-- **Commits:** conventional prefixes as in the history (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`). Work on branch `claude/vigilant-mayer-k6q1po`. Do not push or deploy.
+- **Branch workflow** (spec → "Environments"): feature branch from `DEV` → PR into `DEV` (CI green) → Connect redeploys the DEV content (git-backed, tracks `DEV`) → check the DEV chain → PR `DEV` → `main` → PROD content redeploys. Hotfixes: branch from `main`, PR into `main`, then merge `main` back into `DEV`. `manifest.json` is regenerated on the feature branch and travels with the PRs. This repository has no CI yet, so "CI green" means `python -m pytest` passes on the branch.
+- **Before Task 0, once (repository owner):** fast-forward `DEV` to `data360-backend-refactor`. `DEV` is an ancestor, 13 commits behind, so no merge commit is made:
+
+  ```bash
+  git fetch origin
+  git checkout DEV
+  git merge --ff-only origin/data360-backend-refactor
+  git push origin DEV
+  ```
+
+  `main` catches up at the PROD promotion. Branch protection on `DEV` and `main` (PRs required, CODEOWNERS review) is set by the owner too.
+- **DEV and PROD contents:** `dev-cpf-api` (exists) tracks `DEV` with `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes`; `cpf-api` tracks `main` with `CPF_PIN_THEMES=<sync-owner>/cpf_themes`. The API needs **no code change** for DEV: pin names come verbatim from the index, and only `CPF_PIN_THEMES` differs.
+- **Commits:** conventional prefixes as in the history (`feat:`, `fix:`, `test:`, `refactor:`, `docs:`, `chore:`). Work on branch `claude/vigilant-mayer-k6q1po`, which is based on `data360-backend-refactor` and so, after the fast-forward, is a feature branch off `DEV`; its PR goes into `DEV`, not `main`. Do not push or deploy.
 - **Scope:** this repository only. cpf-data360-sync and cpf-report have their own plans, written against the spec's "Seams and owners" table.
 - **Seams implemented** (spec → "Seams and owners"), consumer side of the first and producer side of the second:
 
@@ -45,8 +57,8 @@
   | sync → api | `cpf_themes` index (pin names as written), `cpf_observations_<id>`, `cpf_metadata_<id>` (`records` in list order, `sector_mean` in `indicator_metadata`), `cpf_country_reference` | `cpf-data360-sync` | `cpf-api` (reads the index named by `CPF_PIN_THEMES`) | sync: index contents, record order; API: verbatim names, skipped theme, legacy switch |
   | api → report | `/themes`; `?theme=` on `/get_data` and `/indicators`; the `theme` echo; `/indicators` in list order; 404 = no data, 422 = unknown theme | `cpf-api` | `cpf-report` (`R/utils.R`, `R/themes_master.R`) | API endpoint tests; report API-client tests against mocked responses |
 
-  The "sync → api, on Connect" row (viewer access per new pin) is a runbook item: README (Task 5) and "After the tasks".
-- **Which build prod runs:** the spec asks to confirm, before rollout step 1, which cpf-api build is deployed. This plan builds on the pins-based API (`data360-backend-refactor`); if production still runs the April 2026 Excel build, deploying the pins-based API comes first.
+  The "sync → api, on Connect" row (viewer access per new pin, for both the `dev_*` and the PROD pins) is a runbook item: README (Task 5) and "After the tasks".
+- **Which build prod runs:** the spec asks to confirm, before rollout step 1, which cpf-api build is deployed. This plan builds on the pins-based API (`data360-backend-refactor`, which `DEV` is fast-forwarded to); if production still runs the April 2026 Excel build, the pins-based API reaches `cpf-api` at the first `DEV` → `main` promotion.
 
 ## File map
 
@@ -325,6 +337,21 @@ def test_registry_uses_the_index_pin_names_verbatim(monkeypatch):
     ]
 
 
+def test_registry_reads_the_dev_pin_names_verbatim(monkeypatch):
+    """The DEV sync writes dev_-prefixed pins; only CPF_PIN_THEMES differs on the API."""
+    monkeypatch.setattr(src.pin_store, "THEMES_PIN", "sync-owner/dev_cpf_themes")
+    board = _theme_board(owner="sync-owner/dev_")
+
+    registry = load_registry(board)
+
+    assert list(registry.themes) == ["planet", "infrastructure"]
+    assert board.reads == [
+        "sync-owner/dev_cpf_themes", "sync-owner/dev_cpf_country_reference",
+        "sync-owner/dev_cpf_metadata_planet", "sync-owner/dev_cpf_observations_planet",
+        "sync-owner/dev_cpf_metadata_infrastructure", "sync-owner/dev_cpf_observations_infrastructure",
+    ]
+
+
 def test_registry_reads_a_folder_board(tmp_path):
     board = pins.board_folder(str(tmp_path))
     for name, value in _theme_board().pins.items():
@@ -403,7 +430,7 @@ def test_legacy_mode_serves_the_legacy_pins_as_planet(monkeypatch):
     assert planet.data.loc[0, "region_code"] == "LCN"
 ```
 
-`_theme_board()` lists Infrastructure (order 2) before Planet (order 1), so the order test fails if the loader keeps index order instead of sorting by `order`. The Infrastructure indicators are the shared fixture's, in list order, which is not alphabetical.
+`_theme_board()` lists Infrastructure (order 2) before Planet (order 1), so the order test fails if the loader keeps index order instead of sorting by `order`. The Infrastructure indicators are the shared fixture's, in list order, which is not alphabetical. `owner` is a plain string prefix, so `owner="sync-owner/dev_"` builds the names the DEV sync writes (`sync-owner/dev_cpf_observations_planet`, …); the DEV test checks that they are read as listed, with nothing added or stripped.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
@@ -610,10 +637,10 @@ def load_registry(board) -> Registry:
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `python -m pytest tests/test_pin_store.py`
-Expected: `12 passed`.
+Expected: `13 passed`.
 
 Run: `python -m pytest`
-Expected: `181 passed, 1 warning`. (`main.py` still uses `read_snapshot()` until Task 3.)
+Expected: `182 passed, 1 warning`. (`main.py` still uses `read_snapshot()` until Task 3.)
 
 - [ ] **Step 5: Commit**
 
@@ -745,7 +772,7 @@ Run: `python -m pytest tests/test_data_inputs.py`
 Expected: FAIL — collection error, `ImportError: cannot import name 'sector_mean_exclusions' from 'src.data_inputs'`.
 
 Run: `python -m pytest tests/test_pin_store.py`
-Expected: FAIL — `2 failed, 12 passed`: `test_theme_exclusions_come_from_sector_mean` (`AssertionError: assert set() == {'internet_users'}`) and `test_legacy_exclusions_come_from_the_yaml_file` (`TypeError: load_registry() got an unexpected keyword argument 'legacy_exclusions_path'`).
+Expected: FAIL — `2 failed, 13 passed`: `test_theme_exclusions_come_from_sector_mean` (`AssertionError: assert set() == {'internet_users'}`) and `test_legacy_exclusions_come_from_the_yaml_file` (`TypeError: load_registry() got an unexpected keyword argument 'legacy_exclusions_path'`).
 
 - [ ] **Step 3: Add the exclusion helper and the warning**
 
@@ -973,10 +1000,10 @@ def load_registry(board, legacy_exclusions_path: Path | None = None) -> Registry
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `python -m pytest tests/test_data_inputs.py tests/test_pin_store.py`
-Expected: `42 passed`.
+Expected: `43 passed`.
 
 Run: `python -m pytest`
-Expected: `184 passed, 1 warning`.
+Expected: `185 passed, 1 warning`.
 
 - [ ] **Step 6: Commit**
 
@@ -1532,7 +1559,7 @@ Run: `python -m pytest tests/test_main.py`
 Expected: `29 passed, 1 warning`.
 
 Run: `python -m pytest`
-Expected: `192 passed, 1 warning`.
+Expected: `193 passed, 1 warning`.
 
 - [ ] **Step 5: Commit**
 
@@ -1692,7 +1719,7 @@ Run: `python -m pytest tests/test_themes_e2e.py`
 Expected: `4 passed, 1 warning`. This task adds no production code, so the tests pass at once; a failure means Tasks 1–3 let themes mix. If you want to see it catch that, temporarily change both `snap.data` in `get_data()` to `_themes[DEFAULT_THEME].data`: `test_shared_short_name_uses_each_themes_own_observations` then fails.
 
 Run: `python -m pytest`
-Expected: `196 passed, 1 warning`.
+Expected: `197 passed, 1 warning`.
 
 - [ ] **Step 3: Commit**
 
@@ -1709,7 +1736,7 @@ git commit -m "test: check theme isolation end to end from a folder board"
 - Modify: `README.md`, `CLAUDE.md`
 
 **Interfaces:**
-- Produces: this repository's half of "Who documents what" (spec → Rollout): settings, the pin contract it reads, the endpoints, legacy mode and the deploy order for rollout steps 1–2, including the Connect access grants and `CPF_PIN_THEMES`.
+- Produces: this repository's half of "Who documents what" (spec → Rollout): settings, the pin contract it reads, the endpoints, legacy mode and the deploy order for rollout steps 1–2, including the Connect access grants and `CPF_PIN_THEMES`; the two Connect contents (`dev-cpf-api` on `DEV`, `cpf-api` on `main`), their `dev_*` and PROD grants, and the branch workflow.
 - Left to rollout step 6 (cross-repo): the chain diagram under "Where this fits" (it still says "3 pins"; it is mirrored in four repositories) and the cpf-report "System architecture" section.
 
 - [ ] **Step 1: Update `README.md`**
@@ -1746,7 +1773,34 @@ with
 > start** (`main.py:45`).
 ```
 
-3. **Setup step 3, first paragraph** — replace
+3. **For git-backed deployments** — replace
+
+```markdown
+## For git-backed deployments on PositConnect
+Run the following command, commit and push the output after each update that needs to be published:
+`rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
+```
+
+with
+
+```markdown
+## For git-backed deployments on PositConnect
+Two git-backed Connect contents run this API, one per branch:
+
+| Content | Tracks | `CPF_PIN_THEMES` |
+|---|---|---|
+| `dev-cpf-api` (DEV) | `DEV` | `<sync-owner>/dev_cpf_themes` |
+| `cpf-api` (PROD) | `main` | `<sync-owner>/cpf_themes` |
+
+The code is the same on both; only `CPF_PIN_THEMES` differs, because every other pin name comes from the index (see [Data pins on Connect](#data-pins-on-connect)).
+
+Branch workflow: feature branch from `DEV` → PR into `DEV` (tests green) → Connect redeploys `dev-cpf-api` → check the DEV chain → PR `DEV` → `main` → `cpf-api` redeploys. Hotfixes: branch from `main`, PR into `main`, then merge `main` back into `DEV`. Both branches are protected: PRs required, CODEOWNERS review.
+
+`manifest.json` is regenerated on the feature branch and travels with the PRs. Run the following command and commit the output whenever an update changes what is deployed:
+`rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
+```
+
+4. **Setup step 3, first paragraph** — replace
 
 ```markdown
 Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes them as three **pins** this API reads at startup: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`. (These names are defined in the code at `src/pin_store.py` — see [Where the pin names are defined](#where-the-pin-names-are-defined).)
@@ -1758,7 +1812,7 @@ with
 Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes, for each theme listed in `cpf-indicator-selection`'s `themes.yaml`, two **pins**: `cpf_observations_<theme>` and `cpf_metadata_<theme>`. It also publishes the shared `cpf_country_reference` and, last, the themes index `cpf_themes`, which lists every other pin under the name it was written with. This API reads the index at startup and takes every other pin name from it — see [Where the pin names are defined](#where-the-pin-names-are-defined).
 ```
 
-4. **Setup step 3, the sync command** — replace
+5. **Setup step 3, the sync command** — replace
 
 ```markdown
 # in the cpf-data360-sync repo — writes the three pins to its ./data/pins/
@@ -1772,7 +1826,7 @@ with
 CPF_SELECTION_DIR=../cpf-indicator-selection CPF_PINS_BOARD=folder CPF_PINS_FOLDER=./data/pins python -m cpf_sync.pipeline
 ```
 
-5. **Setup step 3, the `aggregation_exclusions.yaml` row** — replace
+6. **Setup step 3, the `aggregation_exclusions.yaml` row** — replace
 
 ```markdown
 | `aggregation_exclusions.yaml` | Indicators excluded from sector-level mean calculations |
@@ -1784,7 +1838,7 @@ with
 | `aggregation_exclusions.yaml` | Legacy mode only (`CPF_LEGACY_PINS=1`): indicators excluded from sector-level means. Themes carry this as `sector_mean: false` in their metadata pin. |
 ```
 
-6. **Setup step 3, the environment-variable paragraph** — replace
+7. **Setup step 3, the environment-variable paragraph** — replace
 
 ```markdown
 Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), and the pin-name overrides `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` (set to the qualified `<owner>/<pin>` names when reading a Connect board). Indicator-selection and fetch settings (`CPF_INDICATOR_YAML`, `CPF_PILLAR`, `CPF_TIME_FROM`) now live with the sync job.
@@ -1806,7 +1860,7 @@ Environment variables:
 Indicator-selection and fetch settings (`CPF_SELECTION_DIR`, `CPF_THEMES`, `CPF_TIME_FROM`) live with the sync job.
 ```
 
-7. **Setup step 4, the run command** — replace
+8. **Setup step 4, the run command** — replace
 
 ```markdown
 CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
@@ -1818,7 +1872,7 @@ with
 CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins CPF_PIN_THEMES=cpf_themes uvicorn main:app --reload
 ```
 
-8. **Data pins on Connect** — replace
+9. **Data pins on Connect** — replace
 
 ```markdown
 The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins are published by the scheduled **cpf-data360-sync** job. Because that job owns the pins under its own content identity, grant this API viewer access to the three pins and set `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` to the qualified `<sync-owner>/<pin>` names.
@@ -1827,10 +1881,12 @@ The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the d
 with
 
 ```markdown
-The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins are published by the scheduled **cpf-data360-sync** job under its own account, and Connect creates every new pin visible to its owner only. So:
+The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on both deployed contents so they read from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins are published by the scheduled **cpf-data360-sync** job under its own account — the DEV sync content with the prefix `dev_`, the PROD one without — and Connect creates every new pin visible to its owner only. So:
 
-- set `CPF_PIN_THEMES=<sync-owner>/cpf_themes` on this API;
-- grant this API viewer access to `cpf_themes`, `cpf_country_reference`, and each theme's `cpf_observations_<theme>` and `cpf_metadata_<theme>`.
+- on `dev-cpf-api` (tracks `DEV`): set `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes`, and after the first DEV sync render grant it viewer access to `dev_cpf_themes`, `dev_cpf_country_reference`, and each theme's `dev_cpf_observations_<theme>` and `dev_cpf_metadata_<theme>`;
+- on `cpf-api` (tracks `main`): set `CPF_PIN_THEMES=<sync-owner>/cpf_themes`, and grant it viewer access to `cpf_themes`, `cpf_country_reference`, and each theme's `cpf_observations_<theme>` and `cpf_metadata_<theme>`.
+
+The grants are manual, as for PROD. Nothing else differs between the two contents: every other pin name comes from the index.
 
 Startup fails if the API cannot read the index or the reference. A theme whose pins it cannot read — typically because access has not been granted yet — is logged at ERROR and left out of `/themes`; startup fails only when no theme loads. Connect starts API processes on demand, so a new index or a new grant takes effect at the next process start. Restart the content to force it.
 
@@ -1838,12 +1894,14 @@ Startup fails if the API cannot read the index or the reference. A theme whose p
 
 **Deploy order** ([design → Rollout](https://github.com/WB-DECIS/cpf-report/blob/claude/vigilant-mayer-k6q1po/specs/2026-09-25-multi-theme-design.md#rollout)):
 
-1. Deploy this API with `CPF_LEGACY_PINS=1`, keeping today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`. Calls without `theme` behave as before.
-2. After the multi-theme sync job has rendered: grant this API viewer access to `cpf_themes`, `cpf_observations_planet` and `cpf_metadata_planet`; set `CPF_PIN_THEMES=<sync-owner>/cpf_themes`; remove `CPF_LEGACY_PINS`; restart. Do it on the dev API first.
-3. For each theme added later: after the sync render, grant viewer access to its two new pins, then restart this API (then the app).
+Each step runs on `dev-cpf-api` first, is checked in the DEV app, then is promoted: PR `DEV` → `main` for code, the same variables and grants on `cpf-api` for configuration.
+
+1. Set `CPF_LEGACY_PINS=1` on the content, keeping today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`, then merge the theme-aware API into its branch (`DEV` for `dev-cpf-api`, `main` for `cpf-api`). Set the variable before the merge: the redeploy it triggers fails to start without an index otherwise. Calls without `theme` behave as before.
+2. After the multi-theme sync job has rendered on the same chain: grant the content viewer access to the new pins (`dev_cpf_themes`, `dev_cpf_country_reference`, `dev_cpf_observations_planet`, `dev_cpf_metadata_planet` on DEV; `cpf_themes`, `cpf_observations_planet`, `cpf_metadata_planet` on PROD); set `CPF_PIN_THEMES` (`<sync-owner>/dev_cpf_themes` on DEV, `<sync-owner>/cpf_themes` on PROD); remove `CPF_LEGACY_PINS`; restart.
+3. For each theme added later: it is listed on `DEV` first. After the DEV sync render, grant `dev-cpf-api` viewer access to its two new `dev_*` pins, restart it (then the DEV app) and check; after promotion and the PROD render, do the same for `cpf-api` with the unprefixed pins.
 ```
 
-9. **the overview paragraph** — replace
+10. **the overview paragraph** — replace
 
 ```markdown
 This API implements a **country-level benchmarking framework** for a set of development indicators (configurable via the enriched `indicator-selection.yaml`). The current iteration covers the 26 "planet"-pillar indicators across four thematic sectors: Agriculture, Climate change, Environment, and Water. (Social Development is planned for a later iteration.)
@@ -1855,7 +1913,7 @@ with
 This API implements a **country-level benchmarking framework** for sets of development indicators grouped into **themes** (Planet today, Infrastructure next), each with its own list in `cpf-indicator-selection`. Planet covers 26 indicators across four sectors: Agriculture, Climate change, Environment, and Water. Every request is computed on one theme's data only.
 ```
 
-10. **the endpoints table rows for `/get_data` and `/indicators`** — replace
+11. **the endpoints table rows for `/get_data` and `/indicators`** — replace
 
 ```markdown
 | `GET /get_data?country=<ISO3>` | Full analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
@@ -1870,7 +1928,7 @@ with
 | `GET /indicators[?theme=<id>]` | Returns one theme's indicators (default `planet`) in list order (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`, `theme`). |
 ```
 
-11. **the endpoints table, last row** — replace
+12. **the endpoints table, last row** — replace
 
 ```markdown
 | `GET /countries[?country_code=<ISO3>]` | Returns the country reference table. Optionally filtered to a single ISO-3 country. |
@@ -1884,7 +1942,7 @@ with
 An unknown `theme` on `/get_data` or `/indicators` returns **422** with `{"detail": "Unknown theme '<x>'. Valid themes: <ids, comma-separated, in order>"}`, for example `Valid themes: planet, infrastructure`.
 ```
 
-12. **the `/get_data` output intro** — replace
+13. **the `/get_data` output intro** — replace
 
 ```markdown
 The endpoint takes only a country code and computes comparisons against **both** income group and region in one response. It returns a JSON object with four keys:
@@ -1896,7 +1954,7 @@ with
 The endpoint takes a country code and an optional theme, and computes comparisons against **both** income group and region in one response. It returns a JSON object with a `theme` key (the theme served) and four tables:
 ```
 
-13. **Data acquisition, first paragraph** — replace
+14. **Data acquisition, first paragraph** — replace
 
 ```markdown
 Fetching Data360 observations and the FMR reference, and publishing the three pins, is done by
@@ -1908,7 +1966,7 @@ with
 Fetching Data360 observations and the FMR reference, and publishing the pins, is done by
 ```
 
-14. **Data acquisition, the `pin_store` bullet** — replace
+15. **Data acquisition, the `pin_store` bullet** — replace
 
 ```markdown
 - **`src/pin_store.py`** — the `pins`-backed read seam here: `read_snapshot(get_board())` loads the three pins (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`).
@@ -1920,7 +1978,7 @@ with
 - **`src/pin_store.py`** — the `pins`-backed read seam here: `load_registry(get_board())` loads the themes index, the shared reference and each theme's pins (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`). At load, each theme's `region_code` / `income_group_code` are replaced by the shared reference's, so every theme uses the same peer groups.
 ```
 
-15. **Where the pin names are defined (the whole section body)** — replace
+16. **Where the pin names are defined (the whole section body)** — replace
 
 ````markdown
 The three pin names live in **exactly one place** — [`src/pin_store.py`](src/pin_store.py) (lines 32–34) — as module-level constants, each overridable by an environment variable:
@@ -1950,7 +2008,7 @@ Every other name — the shared reference and each theme's observations and meta
 The legacy constants `OBS_PIN` / `REF_PIN` / `META_PIN` (`CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`, owner-qualified `tfujs/…` defaults) are read only in legacy mode (`CPF_LEGACY_PINS=1`).
 ````
 
-16. **the `main.py` paragraph** — replace
+17. **the `main.py` paragraph** — replace
 
 ```markdown
 Reads the snapshot from pins once at startup (`read_snapshot(get_board())`) into `_data` / `_ref` / `_indicators` / `_indicator_metadata`, then calls `data_inputs.configure(_ref)` to populate the region/income lookups. Exposes the five endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
@@ -1962,7 +2020,7 @@ with
 Builds the theme registry from pins once at startup (`load_registry(get_board())`) into `_ref` (the shared country reference) and `_themes` (`{theme_id: ThemeSnapshot}`, in tab order), then calls `data_inputs.configure(_ref)` to populate the region/income lookups. Each `/get_data` and `/indicators` request runs on one theme's snapshot, so themes that share a sector name or a `short_name` never mix. Exposes the six endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
 ```
 
-17. **the `load_aggregation_exclusions` bullet** — replace
+18. **the `load_aggregation_exclusions` bullet** — replace
 
 ```markdown
 - `load_aggregation_exclusions(path, valid_short_names)` — reads `aggregation_exclusions.yaml` → a set of indicators excluded from sector-level aggregates, validated against the active selection.
@@ -1975,7 +2033,7 @@ with
 - `load_aggregation_exclusions(path, valid_short_names)` — legacy mode only: reads `aggregation_exclusions.yaml`; names outside the selection are logged at WARNING and dropped.
 ```
 
-18. **the call graph, endpoint nodes** — replace
+19. **the call graph, endpoint nodes** — replace
 
 ```markdown
         EP1["GET /get_data"]
@@ -1990,7 +2048,7 @@ with
         EP2["GET /indicators?theme="]
 ```
 
-19. **the call graph, startup nodes** — replace
+20. **the call graph, startup nodes** — replace
 
 ```markdown
         RS["read_snapshot() (pins)"]
@@ -2007,7 +2065,7 @@ with
         IR["_themes[theme].records"]
 ```
 
-20. **the call graph, first endpoint edge** — replace
+21. **the call graph, first endpoint edge** — replace
 
 ```markdown
     EP1 --> PP2
@@ -2022,7 +2080,7 @@ with
     EP1 --> SER
 ```
 
-21. **the call graph, startup edges** — replace
+22. **the call graph, startup edges** — replace
 
 ```markdown
     RS --> IR
@@ -2035,7 +2093,7 @@ with
     RS --> IR
 ```
 
-22. **the startup-loading paragraph** — replace
+23. **the startup-loading paragraph** — replace
 
 ```markdown
 `main.py` calls `read_snapshot(get_board())` to load the observations, reference, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/indicators`, `/regions`, `/income_groups` record tables.
@@ -2217,7 +2275,7 @@ the API reads them via `CPF_PINS_BOARD=connect`. See the cpf-data360-sync repo f
 with
 
 ```markdown
-the API reads them via `CPF_PINS_BOARD=connect` and `CPF_PIN_THEMES=<sync-owner>/cpf_themes`, and needs viewer access to the index, the reference and every theme's two pins (Connect creates each pin owner-only). README → "Data pins on Connect" has legacy mode (`CPF_LEGACY_PINS=1`) and the deploy order. See the cpf-data360-sync repo for its deployment and scheduling.
+the API reads them via `CPF_PINS_BOARD=connect` and `CPF_PIN_THEMES`, and needs viewer access to the index, the reference and every theme's two pins (Connect creates each pin owner-only). Two git-backed contents run the same code: `dev-cpf-api` tracks `DEV` with `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes` (and reads the `dev_*` pins the index lists), `cpf-api` tracks `main` with `CPF_PIN_THEMES=<sync-owner>/cpf_themes`. Branch workflow: feature branch from `DEV` → PR into `DEV` → check the DEV chain → PR `DEV` → `main`; hotfixes branch from `main` and are merged back into `DEV`. README → "Data pins on Connect" has legacy mode (`CPF_LEGACY_PINS=1`) and the deploy order. See the cpf-data360-sync repo for its deployment and scheduling.
 ```
 
 15. **Guidelines, **Keep layers separate**** — replace
@@ -2238,7 +2296,7 @@ Run: `grep -n "read_snapshot(get_board())\|three pins\|main.py:43" README.md CLA
 Expected: no output.
 
 Run: `python -m pytest`
-Expected: `196 passed, 1 warning`.
+Expected: `197 passed, 1 warning`.
 
 - [ ] **Step 4: Commit**
 
@@ -2251,32 +2309,47 @@ git commit -m "docs: document themes, the registry, legacy mode and the deploy o
 
 ## After the tasks
 
+Every rollout step runs on the DEV chain first — `dev-cpf-api` (tracks `DEV`), the DEV sync render, the DEV app — is checked there, and only then is promoted to PROD (`cpf-api`, tracks `main`). The one-time setup (fast-forward `DEV`, branch protection, `dev-cpf-api` pointed at `DEV`) is in Global Constraints and in the spec's "Environments" checklist.
+
 ### Rollout step 1 — deploy the theme-aware API in legacy mode
 
-Before anything else, confirm which cpf-api build production runs (spec → "Before step 1"). Then, on the **dev** API content first and prod second:
+Before anything else, confirm which cpf-api build production runs (spec → "Before step 1").
 
-1. Regenerate `manifest.json` with the README command (`rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`) and commit it with `chore: update manifest`, or deploy with `rsconnect deploy fastapi` as in README → "Deploy to Posit Connect". Dependencies do not change.
-2. In the content's **Vars**: add `CPF_LEGACY_PINS=1`. Keep `CPF_PINS_BOARD=connect` and today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`. Leave `CPF_PIN_THEMES` unset.
-3. Deploy, then check:
+**On DEV:**
+
+1. On the feature branch, regenerate `manifest.json` with the README command (`rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`) and commit it with `chore: update manifest`, so it travels with the PRs. Dependencies do not change.
+2. In `dev-cpf-api`'s **Vars**: add `CPF_LEGACY_PINS=1`. Keep `CPF_PINS_BOARD=connect` and today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`. Leave `CPF_PIN_THEMES` unset. Do this before the merge: without it the redeploy looks for an index that does not exist yet and fails to start.
+3. Merge the PR into `DEV`; Connect redeploys `dev-cpf-api`. Then check:
    - the log shows `CPF_LEGACY_PINS=1: serving the legacy pins as theme 'planet'` (and, if the selection lacks an excluded indicator, one `Ignoring unknown indicator short_names …` WARNING);
    - `GET /themes` → one entry, `{"theme_id": "planet", "theme_name": "Planet", "order": 1, "generated_at": "<legacy metadata's generated_at>"}`;
    - `GET /get_data?country=PER` → today's four tables plus `"theme": "planet"`; `GET /get_data?country=PER&theme=infrastructure` → 422;
-   - the deployed app (not yet theme-aware) still renders Planet: it reads the `/get_data` tables by name (`api_data$values`, …), so the extra `theme` key is ignored.
+   - the DEV app (not yet theme-aware) still renders Planet: it reads the `/get_data` tables by name (`api_data$values`, …), so the extra `theme` key is ignored.
+
+**Promote to PROD:** set the same **Vars** on `cpf-api` (step 2), then open and merge the PR `DEV` → `main`; Connect redeploys `cpf-api`. Repeat the checks of step 3 against `cpf-api` and the PROD app.
 
 ### Rollout step 2 — switch to the themes index
 
-After the multi-theme cpf-data360-sync job is deployed, has had `CPF_PILLAR`, `CPF_PIN_OBSERVATIONS` and `CPF_PIN_METADATA` removed, and has rendered (the sync plan covers that). Dev API first, then prod:
+After the multi-theme cpf-data360-sync job is deployed, has had `CPF_PILLAR`, `CPF_PIN_OBSERVATIONS` and `CPF_PIN_METADATA` removed, and has rendered on the same chain (the sync plan covers that). This step changes only Connect settings, not code.
 
-1. On Connect, grant the account whose `CONNECT_API_KEY` the API uses **viewer** access to the new pins `<sync-owner>/cpf_themes`, `<sync-owner>/cpf_observations_planet` and `<sync-owner>/cpf_metadata_planet` (Connect creates each pin owner-only). `cpf_country_reference` keeps the grant it already has, as long as the index's `reference_pin` names the same pin.
-2. In the API content's **Vars**: set `CPF_PIN_THEMES=<sync-owner>/cpf_themes`; remove `CPF_LEGACY_PINS`. Leave the legacy `CPF_PIN_*` vars; they are ignored now and go in step 6.
-3. Restart the content, then check:
+**On DEV** (after the DEV sync render, which writes the `dev_*` pins):
+
+1. On Connect, grant the account whose `CONNECT_API_KEY` `dev-cpf-api` uses **viewer** access to `<sync-owner>/dev_cpf_themes`, `<sync-owner>/dev_cpf_country_reference`, `<sync-owner>/dev_cpf_observations_planet` and `<sync-owner>/dev_cpf_metadata_planet` (Connect creates each pin owner-only; all four are new).
+2. In `dev-cpf-api`'s **Vars**: set `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes`; remove `CPF_LEGACY_PINS`. Leave the legacy `CPF_PIN_*` vars; they are ignored now and go in step 6.
+3. Restart `dev-cpf-api`, then check:
    - no ERROR in the startup log (an ERROR `Theme 'planet' skipped: …` means a grant is missing; with no theme left, startup fails with `RuntimeError: No theme listed in '…' could be loaded`);
-   - `GET /themes` → `planet` with the sync render's `generated_at`;
-   - `GET /indicators` → Planet's records in `themes/planet.yaml` order, each with `"theme": "planet"`.
+   - `GET /themes` → `planet` with the DEV sync render's `generated_at`;
+   - `GET /indicators` → Planet's records in `themes/planet.yaml` order, each with `"theme": "planet"`;
+   - the DEV app still renders Planet.
+
+**Promote to PROD** (after the PROD sync render):
+
+1. Grant `cpf-api`'s account **viewer** access to `<sync-owner>/cpf_themes`, `<sync-owner>/cpf_observations_planet` and `<sync-owner>/cpf_metadata_planet`. `cpf_country_reference` keeps the grant it already has, as long as the PROD index's `reference_pin` names the same pin.
+2. In `cpf-api`'s **Vars**: set `CPF_PIN_THEMES=<sync-owner>/cpf_themes`; remove `CPF_LEGACY_PINS`.
+3. Restart `cpf-api` and repeat the DEV checks against it and the PROD app.
 
 ### Local chain
 
-The spec's Verification section runs a three-indicator Infrastructure draft through every layer before step 3. This repository's part, after the sync job has written a folder board (sync plan; confirm the three Data360 ids of the shared Infrastructure fixture against the Data360 metadata endpoint before a live run):
+The spec's Verification section runs a three-indicator Infrastructure draft through every layer before step 3. It is optional, for offline work; the DEV chain is where changes are checked before PROD. This repository's part, after the sync job has written a folder board (sync plan; confirm the three Data360 ids of the shared Infrastructure fixture against the Data360 metadata endpoint before a live run):
 
 ```bash
 # in cpf-api
@@ -2304,11 +2377,11 @@ infrastructure ['theme', 'values', 'percentile_rank', 'percentile_rank_sector_me
 
 ### Rollout step 6 — cleanup owned by this repository
 
-In this order, after the app no longer needs the Planet-without-echo allowance:
+In this order, after the app no longer needs the Planet-without-echo allowance. The code deletions go through `DEV` first, like every change, and reach `main` at the next promotion:
 
 - Delete legacy mode: `_load_legacy()`, the `CPF_LEGACY_PINS` branch and the `legacy_exclusions_path` parameter of `load_registry()`; `OBS_PIN` / `REF_PIN` / `META_PIN`; `Snapshot`, `read_snapshot()`, `write_snapshot()` and their two round-trip tests, plus `test_legacy_*` in `tests/test_pin_store.py`.
 - Delete `load_aggregation_exclusions()`, its `TestLoadAggregationExclusions` tests, `AGGREGATION_EXCLUSIONS_PATH` in `main.py`, `aggregation_exclusions.yaml`, and the `yaml` import in `src/data_inputs.py` if nothing else uses it.
-- On the Connect content: unset `CPF_LEGACY_PINS`, `CPF_PIN_OBSERVATIONS`, `CPF_PIN_REFERENCE` and `CPF_PIN_METADATA`.
+- On both Connect contents, `dev-cpf-api` first: unset `CPF_LEGACY_PINS`, `CPF_PIN_OBSERVATIONS`, `CPF_PIN_REFERENCE` and `CPF_PIN_METADATA`.
 - Docs: drop the legacy rows and paragraphs added in Task 5; update the "Where this fits" chain diagram together with its mirrors in the other repositories.
 
 ### Noticed and left alone
