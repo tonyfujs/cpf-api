@@ -8,6 +8,21 @@ import pandas as pd
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _configure_reference():
+    """
+    Populate data_inputs' region/income abbreviation globals from the recorded
+    FMR reference (inputs/reference/*.json), reproducing the former import-time
+    configuration (7 real regions, 5 income groups incl. INX). Required because
+    benchmarking/analysis read INCOME_GROUP_ABBREV.keys() at call time.
+    """
+    from src import data_inputs
+
+    ref = data_inputs.load_country_reference(data_inputs.payloads_from_dir())
+    data_inputs.configure(ref)
+    yield
+
+
 # ---------------------------------------------------------------------------
 # Generic fixtures (used by test_utils.py — simple region/income_group labels)
 # ---------------------------------------------------------------------------

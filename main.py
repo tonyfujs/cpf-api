@@ -22,15 +22,9 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from src.data_inputs import (
-    INDICATOR_CATALOGUE,
-    INCOME_GROUP_ABBREV,
-    REGION_ABBREV,
-    build_indicator_metadata,
-    load_aggregation_exclusions,
-    load_data,
-    load_indicator_selection,
-)
+from src import data_inputs
+from src.data_inputs import load_aggregation_exclusions
+from src.pin_store import get_board, read_snapshot
 from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
@@ -43,22 +37,29 @@ app = FastAPI(
     version="2.0.0",
 )
 
-EXCEL_PATH = (
-    Path(__file__).parent
-    / "inputs"
-    / "GRID_Master_Planet.xlsx"
-)
-
-INDICATOR_SELECTION_PATH = Path(__file__).parent / "indicators.yaml"
 AGGREGATION_EXCLUSIONS_PATH = Path(__file__).parent / "aggregation_exclusions.yaml"
 
-# Loaded once at startup – shared across all requests
-_indicators = load_indicator_selection(INDICATOR_SELECTION_PATH)
-_aggregation_exclusions = load_aggregation_exclusions(AGGREGATION_EXCLUSIONS_PATH)
-_datasets = load_data(EXCEL_PATH)
-_data: pd.DataFrame = _datasets["data"]
-_ref: pd.DataFrame = _datasets["ref"]
-_indicator_metadata = build_indicator_metadata()
+# Loaded once at startup from the pins published by the cpf-data360-sync job.
+_snapshot = read_snapshot(get_board())
+_data: pd.DataFrame = _snapshot.data
+_ref: pd.DataFrame = _snapshot.ref
+_indicators = _snapshot.selection
+_indicator_metadata = _snapshot.indicator_metadata
+_indicator_records = _snapshot.records
+
+# Populate region/income abbreviation maps from the reference table.
+data_inputs.configure(ref=_ref)
+_aggregation_exclusions = load_aggregation_exclusions(
+    AGGREGATION_EXCLUSIONS_PATH, valid_short_names=set(_indicators)
+)
+_region_records = [
+    {"region_id": code, "region_name": name}
+    for code, name in data_inputs.REGION_ABBREV.items()
+]
+_income_group_records = [
+    {"income_group_id": code, "income_group_name": name}
+    for code, name in data_inputs.INCOME_GROUP_ABBREV.items()
+]
 
 
 # ---------------------------------------------------------------------------
@@ -117,17 +118,12 @@ def get_data(
 @app.get("/indicators", response_class=JSONResponse)
 def get_indicators():
     """
-    Return the indicator catalogue as a list of records with
-    ``short_name``, ``full_name``, and ``sub_category`` columns (ingestible as a DataFrame).
-    Only indicators present in indicators.yaml are included.
+    Return the selected indicators as a list of records with ``short_name``,
+    ``full_name``, ``sector``, ``direction``, ``sub_category`` and ``label``
+    columns (ingestible as a DataFrame). Only indicators served by the current
+    snapshot are included.
     """
-    selected = set(_indicators)
-    records = [
-        ind
-        for ind in INDICATOR_CATALOGUE
-        if ind["short_name"] in selected
-    ]
-    return JSONResponse(content=records)
+    return JSONResponse(content=_indicator_records)
 
 
 @app.get("/regions", response_class=JSONResponse)
@@ -136,11 +132,7 @@ def get_regions():
     Return the region abbreviation table as a list of records with
     ``region_id`` and ``region_name`` columns (ingestible as a DataFrame).
     """
-    records = [
-        {"region_id": abbrev, "region_name": name}
-        for abbrev, name in REGION_ABBREV.items()
-    ]
-    return JSONResponse(content=records)
+    return JSONResponse(content=_region_records)
 
 
 @app.get("/income_groups", response_class=JSONResponse)
@@ -149,11 +141,7 @@ def get_income_groups():
     Return the income group abbreviation table as a list of records with
     ``income_group_id`` and ``income_group_name`` columns (ingestible as a DataFrame).
     """
-    records = [
-        {"income_group_id": abbrev, "income_group_name": name}
-        for abbrev, name in INCOME_GROUP_ABBREV.items()
-    ]
-    return JSONResponse(content=records)
+    return JSONResponse(content=_income_group_records)
 
 
 @app.get("/countries", response_class=JSONResponse)

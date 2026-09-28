@@ -21,7 +21,6 @@ import numpy as np
 import pandas as pd
 
 from src.data_inputs import (
-    INDICATOR_DIRECTION,
     UNCLASSIFIED_INCOME_GROUP_CODE,
 )
 from src.utils import (
@@ -198,8 +197,12 @@ def preprocess_data(
     country_best_years = {
         ind: cache[ind][2] for ind in indicators
     }
+    # Direction lookup derived from the passed-in metadata (no module global).
+    indicator_directions = {
+        ind: indicator_metadata[ind]["direction"] for ind in indicators
+    }
     pr_table = build_percentile_rank_table(
-        data, country_best_years, INDICATOR_DIRECTION,
+        data, country_best_years, indicator_directions,
     )
 
     pr_rows: list[dict] = []

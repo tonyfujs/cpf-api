@@ -8,50 +8,40 @@ on a developer machine. They are NOT imported by the FastAPI app and have
 no effect on the running API.
 
 Usage:
-from local_utils import check_code_validity
-bad = check_code_validity("inputs/GRID_Master_Planet.xlsx", "inputs/reference")
+    from local_utils import check_code_validity
+    from src.pin_store import get_board, read_snapshot
+    obs = read_snapshot(get_board()).data
+    bad = check_code_validity(obs)
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from src import data_inputs
-from src.data_inputs import load_raw_data, load_country_reference
+import pandas as pd
+
+from src.data_inputs import load_country_reference, payloads_from_dir
 
 
-def check_code_validity(data_path: str | Path, ref_path: str | Path) -> list[str]:
+def check_code_validity(data: pd.DataFrame, ref_path: str | Path | None = None) -> list[str]:
     """
-    Return the list of country codes present in the Excel data file that
-    do not appear in the JSON reference (the source-of-truth API export).
+    Return the country codes present in ``data`` (a tidy observations frame, e.g.
+    the ``cpf_observations`` pin) that do not appear in the FMR country reference.
 
     Parameters
     ----------
-    data_path : str | Path
-        Path to the GRID Excel workbook (read via ``load_raw_data``).
-    ref_path : str | Path
-        Path to the directory containing the FMR reference JSON files
-        (the same files normally read from ``inputs/reference/``).
+    data : pd.DataFrame
+        Tidy observations with a ``country_code`` column.
+    ref_path : str | Path | None
+        Directory of the FMR reference JSON files. Defaults to the recorded
+        ``inputs/reference/`` copy.
 
     Returns
     -------
     list[str]
-        Sorted, de-duplicated list of country codes from the Excel data
-        sheet that are not present in the reference table. Empty list if
-        every code matches.
+        Sorted, de-duplicated country codes in ``data`` absent from the
+        reference. Empty if every code matches.
     """
-    data_df = load_raw_data(data_path)
-
-    # load_country_reference() reads from data_inputs.REFERENCE_DIR. Temporarily
-    # point it at the caller-supplied directory so the existing loader can be
-    # reused unchanged.
-    original_ref_dir = data_inputs.REFERENCE_DIR
-    data_inputs.REFERENCE_DIR = Path(ref_path)
-    try:
-        ref_df = load_country_reference()
-    finally:
-        data_inputs.REFERENCE_DIR = original_ref_dir
-
+    ref_df = load_country_reference(payloads_from_dir(ref_path))
     valid_codes = set(ref_df["country_code"].dropna().unique())
-    data_codes = set(data_df["country_code"].dropna().unique())
-
+    data_codes = set(data["country_code"].dropna().unique())
     return sorted(data_codes - valid_codes)

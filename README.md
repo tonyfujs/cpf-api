@@ -1,5 +1,57 @@
 # CPF Data Analysis API
 
+## Where this fits
+
+This API is the **third of four repositories** behind the CPF Planet diagnostics. Upstream,
+the [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job publishes the three
+pins this service reads at startup, built from the indicator list in
+[`cpf-indicator-selection`](https://github.com/WB-DECIS/cpf-indicator-selection). Downstream,
+the [`cpf-report`](https://github.com/WB-DECIS/cpf-report) Shiny app is the only consumer of
+these endpoints.
+
+<!-- Diagram mirrored from cpf-report/README.md — update all four repos together. -->
+
+```mermaid
+flowchart LR
+    subgraph ext["External sources"]
+        direction TB
+        d360[("Data360 API")]
+        fmr[("WB SDMX FMR")]
+    end
+
+    sel["cpf-indicator-selection<br/>indicator-selection.yaml"]
+    sync["cpf-data360-sync<br/>scheduled Quarto job"]
+    pins[("Connect pins board<br/>3 pins")]
+    api["cpf-api<br/>FastAPI"]
+    rep["cpf-report<br/>R / Shiny app"]
+    user(["Browser"])
+
+    sel -->|"raw.githubusercontent, main branch"| sync
+    d360 -->|"observations"| sync
+    fmr -->|"country reference"| sync
+    sync -->|"writes on every render"| pins
+    pins -->|"read ONCE at API startup"| api
+    api -->|"HTTPS + Authorization: Key"| rep
+    rep --> user
+
+    classDef repo fill:#5DA5DA,stroke:#2d6a9f,color:#fff
+    classDef store fill:#BFBD3B,stroke:#8a881f,color:#000
+    classDef extsrc fill:#eeeeee,stroke:#999999,color:#000
+    classDef here fill:#a32c1f,stroke:#5c180f,color:#fff,stroke-width:3px
+    class sel,sync,api,rep repo
+    class pins store
+    class d360,fmr extsrc
+    class api here
+```
+
+> **The whole chain — contracts, environment variables, what to re-run when an indicator
+> changes, and the known sharp edges — is documented once, in
+> [cpf-report → System architecture](https://github.com/WB-DECIS/cpf-report#system-architecture).**
+>
+> The one most likely to bite you here: **this service reads the pins once, at process
+> start** (`main.py:43`). A successful sync render does not reach a running API until the
+> Connect content is restarted.
+
 ## For git-backed deployments on PositConnect
 Run the following command, commit and push the output after each update that needs to be published:
 `rsconnect write-manifest fastapi --overwrite --python .venv/Scripts/python.exe --entrypoint main:app .`
@@ -19,20 +71,30 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-### 3. Place input files
+### 3. Populate the data pins
 
-The following files must be present before starting the server:
+Indicator data comes from the **Data360 API** and the country reference from the **WB SDMX FMR API**. A standalone scheduled job — **cpf-data360-sync** (a sibling repo) — pulls both and publishes them as three **pins** this API reads at startup: `cpf_observations`, `cpf_country_reference`, `cpf_metadata`. (These names are defined in the code at `src/pin_store.py` — see [Where the pin names are defined](#where-the-pin-names-are-defined).)
 
-| File | Purpose |
+For local development, run that job to write a local folder board, then point this API at it (see step 4):
+
+```bash
+# in the cpf-data360-sync repo — writes the three pins to its ./data/pins/
+CPF_PINS_BOARD=folder CPF_PINS_FOLDER=./data/pins python -m cpf_sync.pipeline
+```
+
+| Input (read by this API) | Purpose |
 |---|---|
-| `inputs/GRID_Master_*.xlsx` | Source data workbook (gitignored — never committed) |
-| `indicators.yaml` | Selects which of the 36 catalogue indicators are active |
 | `aggregation_exclusions.yaml` | Indicators excluded from sector-level mean calculations |
+| `inputs/reference/*.json` | Recorded FMR reference (offline fixture for tests / `local_utils.py`) |
+
+Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), and the pin-name overrides `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` (set to the qualified `<owner>/<pin>` names when reading a Connect board). Indicator-selection and fetch settings (`CPF_INDICATOR_YAML`, `CPF_PILLAR`, `CPF_TIME_FROM`) now live with the sync job.
 
 ### 4. Run locally
 
+Point the API at the pins board the sync job wrote (a local folder board for dev), then start it:
+
 ```bash
-uvicorn main:app --reload
+CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
 ```
 
 > [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)  (interactive Swagger UI)
@@ -71,11 +133,15 @@ rsconnect deploy fastapi \
   .
 ```
 
+### Data pins on Connect
+
+The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on the deployed content so it reads from a Connect pins board (the `pins` library reads `CONNECT_SERVER` / `CONNECT_API_KEY` from the environment). The pins are published by the scheduled **cpf-data360-sync** job. Because that job owns the pins under its own content identity, grant this API viewer access to the three pins and set `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` to the qualified `<sync-owner>/<pin>` names.
+
 # What is this API about
 
 ## Overview and outputs
 
-This API implements a **country-level benchmarking framework** for up to 36 development indicators (configurable via `indicators.yaml`) spanning five thematic sectors: Agriculture, Climate Change, Environment, Social Development, and Water.
+This API implements a **country-level benchmarking framework** for a set of development indicators (configurable via the enriched `indicator-selection.yaml`). The current iteration covers the 26 "planet"-pillar indicators across four thematic sectors: Agriculture, Climate change, Environment, and Water. (Social Development is planned for a later iteration.)
 
 Given a target country, the API answers the question: *how does this country perform on each indicator relative to its peers?* — comparing against **both** its income group and its region in a single call.
 
@@ -84,7 +150,7 @@ Given a target country, the API answers the question: *how does this country per
 | Endpoint | Description |
 |---|---|
 | `GET /get_data?country=<ISO3>` | Full analysis for one country. Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below). |
-| `GET /indicators` | Returns the active indicator catalogue (`short_name`, `full_name`, `sub_category`), filtered by `indicators.yaml`. |
+| `GET /indicators` | Returns the active indicators (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`), as selected by the enriched `indicator-selection.yaml`. |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
 | `GET /income_groups` | Returns the income group abbreviation table (`income_group_id`, `income_group_name`). |
 | `GET /countries[?country_code=<ISO3>]` | Returns the country reference table. Optionally filtered to a single ISO-3 country. |
@@ -104,21 +170,40 @@ Scores and ranks always account for indicator polarity: for "lower is better" in
 
 ## What happens under the hood
 
-The calculations are a faithful Python re-implementation of the formula logic in the original GRID Excel workbook, spread across four source layers:
+Indicator data is pulled from the **Data360 API** by the standalone **cpf-data360-sync** job and stored as **pins**; this API reads those pins and applies the benchmarking calculations — a faithful Python re-implementation of the original GRID Excel formula logic (documented in `docs/excel-logic.md`).
+
+### Data acquisition — the cpf-data360-sync job
+
+Fetching Data360 observations and the FMR reference, and publishing the three pins, is done by the standalone **cpf-data360-sync** repo (a scheduled Posit Connect Quarto job), decoupled from this API. This repo only *reads* the pins. See that repo for the pipeline (`cpf_sync/`), the pin contract, and deployment/scheduling.
+
+- **`src/pin_store.py`** — the `pins`-backed read seam here: `read_snapshot(get_board())` loads the three pins (`board_folder` locally, `board_connect` on Posit Connect, chosen by `CPF_PINS_BOARD`).
+
+### Where the pin names are defined
+
+The three pin names live in **exactly one place** — [`src/pin_store.py`](src/pin_store.py) (lines 32–34) — as module-level constants, each overridable by an environment variable:
+
+```python
+OBS_PIN  = os.getenv("CPF_PIN_OBSERVATIONS", "tfujs/cpf_observations")
+REF_PIN  = os.getenv("CPF_PIN_REFERENCE",    "tfujs/cpf_country_reference")
+META_PIN = os.getenv("CPF_PIN_METADATA",     "tfujs/cpf_metadata")
+```
+
+These constants are the **single source of truth** for the pin names: `read_snapshot()` / `write_snapshot()` reference them, and no other file hard-codes the strings. `main.py` reads the pins via `read_snapshot(get_board())` at startup and never touches the names directly. To read differently-named pins — e.g. the qualified `<owner>/<pin>` names a Connect board uses — set the `CPF_PIN_*` env vars; no code change is needed.
+
+The defaults are **owner-qualified** (`tfujs/…`), because that is how a Posit Connect board addresses a pin. The [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job that *writes* these pins defaults to the **unqualified** names (`cpf_observations`, …) — correct for its side, since Connect qualifies a pin by its publishing account. Reading a local folder board written by that job therefore needs the `CPF_PIN_*` overrides; see [cpf-report → Verifying the chain locally](https://github.com/WB-DECIS/cpf-report#verifying-the-chain-locally).
 
 ### `main.py` — FastAPI application
 
-Loads the Excel data and YAML configuration files once at startup. Exposes the four endpoints listed above and uses `_serialize()` to recursively convert all numpy/pandas types to JSON-safe Python types before returning responses.
+Reads the snapshot from pins once at startup (`read_snapshot(get_board())`) into `_data` / `_ref` / `_indicators` / `_indicator_metadata`, then calls `data_inputs.configure(_ref)` to populate the region/income lookups. Exposes the five endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
 
-### `src/data_inputs.py` — I/O and catalogues
+### `src/data_inputs.py` — reference parsing & classification
 
-All Excel I/O, YAML configuration loading, and static catalogue definitions:
+FMR reference parsing plus classification helpers (no Excel, no static catalogue):
 
-- **Constants** — `INDICATOR_CATALOGUE` (list of 36 indicator definitions with `label` and `sub_category` fields), plus derived lookup dicts: `INDICATOR_DIRECTION`, `INDICATOR_SECTOR`, `INDICATOR_FULLNAME`, `INDICATOR_SUBCATEGORY`, `INDICATOR_LABEL`, `ALL_INDICATORS`. Region and income-group mappings (`REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `REGION_FULL_TO_ABBREV`, `INCOME_GROUP_FULL_TO_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS`) are derived at import time from the WB SDMX JSON files in `inputs/reference/`.
-- `load_raw_data()` / `load_country_reference()` / `load_data()` — load the Excel workbook's *Data* and *Ref* sheets into tidy DataFrames.
-- `load_indicator_selection()` — reads `indicators.yaml` and returns a flat, ordered list of active indicator short names (validated against the catalogue).
-- `load_aggregation_exclusions()` — reads `aggregation_exclusions.yaml` and returns a set of indicator short names to exclude from sector-level aggregates.
-- `build_indicator_metadata()` — returns a `{short_name: {full_name, sector, direction, sub_category, label}}` dict for all catalogue indicators, used by the endpoint.
+- `load_country_reference(payloads)` — merges the five FMR structures into the country reference DataFrame (`country_code`, `country_name`, `region_code`, `region`, `income_group_code`, `income_group`). `payloads_from_dir()` reads the recorded `inputs/reference/*.json` for tests/offline use.
+- `configure(ref)` — populates `REGION_ABBREV`, `INCOME_GROUP_ABBREV`, `VALID_REGIONS`, `VALID_INCOME_GROUPS` **in place** from the reference (so `from ... import` bindings stay live).
+- `_attach_classification_codes(data, ref)` — attaches `region_code` / `income_group_code` to observations by `country_code`.
+- `load_aggregation_exclusions(path, valid_short_names)` — reads `aggregation_exclusions.yaml` → a set of indicators excluded from sector-level aggregates, validated against the active selection.
 
 ### `src/utils.py` — pure formula functions
 
@@ -194,24 +279,28 @@ graph TD
         BS["benchmarking_score()"]
     end
 
-    subgraph "data_inputs.py"
-        LIS["load_indicator_selection()"]
-        LAE["load_aggregation_exclusions()"]
-        BIM["build_indicator_metadata()"]
-        LD["load_data()"]
-        LRD["load_raw_data()"]
-        LCR["load_country_reference()"]
-        CAT["INDICATOR_CATALOGUE"]
-        RA["REGION_ABBREV"]
-        IGA["INCOME_GROUP_ABBREV"]
+    subgraph "startup — pins + configure()"
+        RS["read_snapshot() (pins)"]
+        CFG["configure()"]
+        IR["_indicator_records"]
+        RR["_region_records"]
+        IGR["_income_group_records"]
+        REFDF["_ref"]
     end
 
     EP1 --> PP2
     EP1 --> SER
-    EP2 --> CAT
-    EP3 --> RA
-    EP4 --> IGA
+    EP2 --> IR
+    EP3 --> RR
+    EP4 --> IGR
+    EP5 --> REFDF
     EP5 --> SER
+
+    RS --> CFG
+    RS --> IR
+    RS --> REFDF
+    CFG --> RR
+    CFG --> IGR
 
     PP2 --> GCC
     PP2 -->|"× N"| GBY
@@ -227,17 +316,14 @@ graph TD
     AGMP --> GMP
     CBS --> CWW
     CBS --> BS
-
-    LD --> LRD
-    LD --> LCR
 ```
 
 **Startup loading** (happens once when the server starts):
-`main.py` calls `load_data()` → `load_raw_data()` + `load_country_reference()`, plus `load_indicator_selection()`, `load_aggregation_exclusions()`, and `build_indicator_metadata()` to prepare YAML configs and indicator metadata.
+`main.py` calls `read_snapshot(get_board())` to load the observations, reference, indicator metadata and selection from the pins, then `data_inputs.configure(_ref)` to build the region/income lookups and the `/indicators`, `/regions`, `/income_groups` record tables. The pins themselves are produced by the standalone **cpf-data360-sync** job (see that repo), not by this API.
 
 ## Worked example
 
-Suppose we call `GET /get_data?country=JOR` for **Jordan (JOR)**, classified as **Upper middle income** in the **Middle East & North Africa** region. We focus on one indicator: `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`). The same logic runs in parallel for every indicator in `indicators.yaml`.
+Suppose we call `GET /get_data?country=JOR` for **Jordan (JOR)**, classified as **Upper middle income** in the **Middle East & North Africa** region. We focus on one indicator: `water_stress_withdrawal_ratio` (higher = worse, so `direction = "lower_is_better"`). The same logic runs in parallel for every indicator in the selection.
 
 **Step 1 — Country classification** (`get_country_classification`)
 

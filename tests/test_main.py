@@ -1,78 +1,65 @@
 """
 Unit tests for main.py — FastAPI endpoints and _serialize helper.
 
-Module-level data loading is patched to avoid Excel dependency.
+Startup pin reads are patched, so no pins board, Data360, or Excel is needed.
+The region/income abbreviation maps come from the autouse configure() fixture
+(real reference) — configure() is patched to a no-op during main import so those
+7-region / 5-income maps survive.
 """
 
 import importlib
-import io
 import sys
+
 import numpy as np
 import pandas as pd
 import pytest
 
 import src.data_inputs
+import src.pin_store
 import src.utils
+from src.pin_store import Snapshot
 
 
 @pytest.fixture(scope="module")
 def main_module(analysis_data, analysis_ref):
-    """
-    Import main.py with patched loaders so it never touches the Excel file.
-
-    Patches load_data, load_indicator_selection, load_aggregation_exclusions,
-    and load_indicator_catalogue at the data_inputs level before (re)importing main.
-
-    Uses the shared analysis_data and analysis_ref fixtures from conftest.py.
-    """
-    data = analysis_data
-    ref = analysis_ref
-
-    mock_catalogue = [
-        {"short_name": "cereal_yield", "full_name": "Cereal yield (kg per hectare)",
-         "sector": "Agriculture", "direction": "higher_is_better", "sub_category": "Production"},
-        {"short_name": "water_stress_withdrawal_ratio",
-         "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-         "sector": "Water", "direction": "lower_is_better", "sub_category": "Water resources"},
-    ]
-
-    indicator_selection = {
-        "Agriculture": ["cereal_yield"],
-        "Water": ["water_stress_withdrawal_ratio"],
+    indicator_metadata = {
+        "cereal_yield": {
+            "direction": "higher_is_better", "sector": "Agriculture",
+            "full_name": "Cereal yield (kg per hectare)",
+            "sub_category": "Production", "label": "Cereal yield",
+        },
+        "water_stress_withdrawal_ratio": {
+            "direction": "lower_is_better", "sector": "Water",
+            "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
+            "sub_category": "Water resources", "label": "Level of water stress",
+        },
     }
+    selection = ["cereal_yield", "water_stress_withdrawal_ratio"]
+    records = [
+        {"short_name": k, "full_name": v["full_name"], "sector": v["sector"],
+         "direction": v["direction"], "sub_category": v["sub_category"], "label": v["label"]}
+        for k, v in indicator_metadata.items()
+    ]
+    snap = Snapshot(
+        data=analysis_data, ref=analysis_ref,
+        indicator_metadata=indicator_metadata, selection=selection, records=records,
+        generated_at="2026-07-15T00:00:00+00:00", extra={},
+    )
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(src.data_inputs, "load_indicator_catalogue", lambda *a, **kw: mock_catalogue)
-        mp.setattr(src.data_inputs, "load_raw_data", lambda *a, **kw: data)
-        mp.setattr(src.data_inputs, "load_country_reference", lambda *a, **kw: ref)
-        mp.setattr(src.data_inputs.yaml, "safe_load", lambda *a, **kw: indicator_selection)
-        mp.setattr("builtins.open", lambda *a, **kw: io.StringIO())
+        mp.setattr(src.pin_store, "get_board", lambda: None)
+        mp.setattr(src.pin_store, "read_snapshot", lambda board: snap)
+        # Keep the real 7-region / 5-income maps from the autouse fixture.
+        mp.setattr(src.data_inputs, "configure", lambda ref: None)
+        mp.setattr(src.data_inputs, "load_aggregation_exclusions", lambda *a, **k: set())
         mp.setattr(src.utils, "MIN_COUNTRIES_FOR_LATEST", 2)
 
-        # Force reimport of main so module-level code runs with patches
         if "main" in sys.modules:
             del sys.modules["main"]
         mod = importlib.import_module("main")
-        # Override module-level vars directly for clarity
-        mod._data = data
-        mod._ref = ref
-        mod._indicators = ["cereal_yield", "water_stress_withdrawal_ratio"]
-        mod._aggregation_exclusions = set()
-        mod._indicator_metadata = {
-            "cereal_yield": {
-                "direction": "higher_is_better",
-                "sector": "Agriculture",
-                "full_name": "Cereal yield (kg per hectare)",
-                "sub_category": "Production",
-            },
-            "water_stress_withdrawal_ratio": {
-                "direction": "lower_is_better",
-                "sector": "Water",
-                "full_name": "Level of water stress: freshwater withdrawal as a proportion of available freshwater resources",
-                "sub_category": "Water resources",
-            },
-        }
         yield mod
+
+    sys.modules.pop("main", None)
 
 
 @pytest.fixture
@@ -87,7 +74,6 @@ def client(main_module):
 
 @pytest.fixture(scope="module")
 def _serialize(main_module):
-    """Return the _serialize helper extracted from the patched main module."""
     return main_module._serialize
 
 
@@ -101,100 +87,84 @@ class TestSerialize:
 
     def test_numpy_int(self, _serialize):
         result = _serialize(np.int64(42))
-        assert result == 42
-        assert isinstance(result, int)
+        assert result == 42 and isinstance(result, int)
 
     def test_numpy_float(self, _serialize):
         result = _serialize(np.float64(2.5))
-        assert result == 2.5
-        assert isinstance(result, float)
+        assert result == 2.5 and isinstance(result, float)
 
     def test_numpy_float_nan(self, _serialize):
         assert _serialize(np.float64("nan")) is None
 
     def test_dict_recursive(self, _serialize):
-        result = _serialize({"a": np.int64(1), "b": float("nan")})
-        assert result == {"a": 1, "b": None}
+        assert _serialize({"a": np.int64(1), "b": float("nan")}) == {"a": 1, "b": None}
 
     def test_list_recursive(self, _serialize):
-        result = _serialize([np.int64(1), float("nan"), "hello"])
-        assert result == [1, None, "hello"]
+        assert _serialize([np.int64(1), float("nan"), "hello"]) == [1, None, "hello"]
 
     def test_dataframe_conversion(self, _serialize):
         df = pd.DataFrame([{"x": np.int64(1), "y": 2.0}])
-        result = _serialize(df)
-        assert result == [{"x": 1, "y": 2.0}]
-
-    def test_string_passthrough(self, _serialize):
-        assert _serialize("hello") == "hello"
+        assert _serialize(df) == [{"x": 1, "y": 2.0}]
 
     def test_none_passthrough(self, _serialize):
         assert _serialize(None) is None
 
 
 # ===================================================================
-# API endpoint tests
+# API endpoints
 # ===================================================================
 
 class TestIndicatorsEndpoint:
 
     def test_returns_200(self, client):
-        resp = client.get("/indicators")
-        assert resp.status_code == 200
+        assert client.get("/indicators").status_code == 200
 
-    def test_returns_list_of_records(self, client):
-        resp = client.get("/indicators")
-        data = resp.json()
-        assert isinstance(data, list)
-        if data:
-            assert "short_name" in data[0]
-            assert "full_name" in data[0]
-            assert "sub_category" in data[0]
+    def test_returns_records_with_expected_keys(self, client):
+        data = client.get("/indicators").json()
+        assert isinstance(data, list) and data
+        assert {"short_name", "full_name", "sub_category"} <= set(data[0])
 
     def test_only_selected_indicators(self, client):
-        resp = client.get("/indicators")
-        data = resp.json()
-        names = {r["short_name"] for r in data}
+        names = {r["short_name"] for r in client.get("/indicators").json()}
         assert names == {"cereal_yield", "water_stress_withdrawal_ratio"}
 
 
 class TestGetDataEndpoint:
 
     def test_returns_200(self, client):
-        resp = client.get("/get_data", params={"country": "PER"})
-        assert resp.status_code == 200
+        assert client.get("/get_data", params={"country": "PER"}).status_code == 200
 
     def test_response_has_four_keys(self, client):
         resp = client.get("/get_data", params={"country": "PER"})
-        assert set(resp.json().keys()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
+        assert set(resp.json()) == {"values", "percentile_rank", "percentile_rank_sector_mean", "distance"}
 
     def test_unknown_country_returns_404(self, client):
-        resp = client.get("/get_data", params={"country": "ZZZ"})
-        assert resp.status_code == 404
+        assert client.get("/get_data", params={"country": "ZZZ"}).status_code == 404
 
     def test_missing_country_param_returns_422(self, client):
-        resp = client.get("/get_data")
-        assert resp.status_code == 422
+        assert client.get("/get_data").status_code == 422
 
-    def test_values_no_nan_in_json(self, client):
-        resp = client.get("/get_data", params={"country": "PER"})
-        assert "NaN" not in resp.text and "Infinity" not in resp.text
+    def test_no_nan_in_json(self, client):
+        text = client.get("/get_data", params={"country": "PER"}).text
+        assert "NaN" not in text and "Infinity" not in text
 
     def test_distance_has_both_benchmark_types(self, client):
         distance = client.get("/get_data", params={"country": "PER"}).json()["distance"]
         assert {r["benchmark_type"] for r in distance} == {"income_group", "region"}
 
 
-class TestRegionsEndpoint:
+class TestReferenceEndpoints:
 
-    def test_returns_200(self, client):
-        resp = client.get("/regions")
-        assert resp.status_code == 200
-
-    def test_returns_list_with_region_fields(self, client):
-        resp = client.get("/regions")
-        data = resp.json()
-        assert isinstance(data, list)
+    def test_regions_returns_seven(self, client):
+        data = client.get("/regions").json()
         assert len(data) == 7
-        assert "region_id" in data[0]
-        assert "region_name" in data[0]
+        assert {"region_id", "region_name"} <= set(data[0])
+
+    def test_income_groups_returns_five(self, client):
+        data = client.get("/income_groups").json()
+        assert len(data) == 5
+        assert {"income_group_id", "income_group_name"} <= set(data[0])
+
+    def test_countries_single_lookup(self, client):
+        data = client.get("/countries", params={"country_code": "PER"}).json()
+        assert len(data) == 1 and data[0]["country_code"] == "PER"
