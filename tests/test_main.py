@@ -279,6 +279,20 @@ class TestReferenceEndpoints:
         assert len(data) == 5
         assert {"income_group_id", "income_group_name"} <= set(data[0])
 
+    def test_regions_missing_name_is_null(self, client, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "_region_records",
+                            [{"region_id": "SSF", "region_name": float("nan")}])
+        resp = client.get("/regions")
+        assert resp.status_code == 200
+        assert resp.json() == [{"region_id": "SSF", "region_name": None}]
+
+    def test_income_groups_missing_name_is_null(self, client, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "_income_group_records",
+                            [{"income_group_id": "INX", "income_group_name": float("nan")}])
+        resp = client.get("/income_groups")
+        assert resp.status_code == 200
+        assert resp.json() == [{"income_group_id": "INX", "income_group_name": None}]
+
     def test_countries_single_lookup(self, client):
         data = client.get("/countries", params={"country_code": "PER"}).json()
         assert len(data) == 1 and data[0]["country_code"] == "PER"

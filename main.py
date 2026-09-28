@@ -158,7 +158,7 @@ def get_regions():
     Return the region abbreviation table as a list of records with
     ``region_id`` and ``region_name`` columns (ingestible as a DataFrame).
     """
-    return JSONResponse(content=_region_records)
+    return JSONResponse(content=_serialize(_region_records))
 
 
 @app.get("/income_groups", response_class=JSONResponse)
@@ -167,7 +167,7 @@ def get_income_groups():
     Return the income group abbreviation table as a list of records with
     ``income_group_id`` and ``income_group_name`` columns (ingestible as a DataFrame).
     """
-    return JSONResponse(content=_income_group_records)
+    return JSONResponse(content=_serialize(_income_group_records))
 
 
 @app.get("/countries", response_class=JSONResponse)
