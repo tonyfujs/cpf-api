@@ -23,7 +23,7 @@
       "checksum": "b90f00f5997cfd8c46e8bf82a660b475"
     },
     ".claude/settings.local.json": {
-      "checksum": "bed4c0df36bfeaa014926f7e0b41ba50"
+      "checksum": "bc2a46df872899bb02ee65f3aecbe2f8"
     },
     ".claude/skills/learning-opportunities/resources/orientation.md": {
       "checksum": "5f3a02082fa5dd09797187191cc0939e"
@@ -65,22 +65,25 @@
       "checksum": "0f31c86b7a3e9584b8f884795c3f6091"
     },
     ".pytest_cache/v/cache/nodeids": {
-      "checksum": "d2bdd27ae863ec851485f6c17d01dbdd"
+      "checksum": "7844788156056a714c836fce74823c43"
+    },
+    ".superpowers/sdd/.gitignore": {
+      "checksum": "b3136a962c78ed1216a17f6c0e30b9c0"
     },
     ".vscode/launch.json": {
       "checksum": "113db6b680776c48187f62ab53629513"
     },
     "CLAUDE.md": {
-      "checksum": "8d216539e08965815d378e4dda579f31"
+      "checksum": "d4dd88e778e7377b4ccae0edd858a4f4"
     },
     "QUESTIONS.md": {
       "checksum": "16202226c552c72b87769e59f125bd99"
     },
     "README.md": {
-      "checksum": "0e3f85aaf3388df6980032837a3681e9"
+      "checksum": "e83e86844680e89d7310816a59a59242"
     },
     "README_files/libs/bootstrap/bootstrap-efbb37e9afcc02144ebbc7afd12a776f.min.css": {
-      "checksum": "efbb37e9afcc02144ebbc7afd12a776f"
+      "checksum": "69e1370d24f3588a03c347013214cccc"
     },
     "README_files/libs/bootstrap/bootstrap-icons.css": {
       "checksum": "886da841d7421705f715f600c5ff11bb"
@@ -104,10 +107,10 @@
       "checksum": "3a4a291ccf3f1ea0f82b641542fd3827"
     },
     "README_files/libs/quarto-html/quarto-syntax-highlighting-845c23b38eaddc0f92fda52bfe77a8c8.css": {
-      "checksum": "845c23b38eaddc0f92fda52bfe77a8c8"
+      "checksum": "a587ec82f83d3b82ade705e61038f7a8"
     },
     "README_files/libs/quarto-html/quarto.js": {
-      "checksum": "6f4245742deb3cc92337dbe2701ccfe1"
+      "checksum": "cd2508e785060b3e248c63d24d86bb3d"
     },
     "README_files/libs/quarto-html/tabsets/tabsets.js": {
       "checksum": "e8d6a8862b33ccc461f8fd532e05b365"
@@ -210,6 +213,12 @@
     },
     "docs/superpowers/plans/2026-04-08-remove-v2-naming.md": {
       "checksum": "46ec41fbccb2288f2c7507f2756a54b7"
+    },
+    "docs/superpowers/plans/2026-09-18-indicator-id-in-indicators-endpoint.md": {
+      "checksum": "525a05765690111b14b3ca4e26168ec3"
+    },
+    "docs/superpowers/plans/2026-09-25-multi-theme-api.md": {
+      "checksum": "e36f10aad84dc9b94840c70cd2eee4bf"
     },
     "docs/superpowers/specs/2026-04-07-exclude-inx-from-benchmarks-design.html": {
       "checksum": "a5a9946996ac50323536a295b6446f72"
@@ -485,10 +494,10 @@
       "checksum": "e251159b87093a03bc9d389db9e0ed9e"
     },
     "local_utils.py": {
-      "checksum": "61000343bc96240ca3ab1dea149fb4c1"
+      "checksum": "e01337eb6ea0bc8d0fa7378872a1d7d1"
     },
     "main.py": {
-      "checksum": "89615edc10515c7d7fd5f82729a0e608"
+      "checksum": "9d853344e38677193b219d3e215498ec"
     },
     "pyproject.toml": {
       "checksum": "9c4ac9ec109ae79d4dbccef4b83875b9"
@@ -503,7 +512,7 @@
       "checksum": "7c83332f4afbb3e6937e0feb5d2c070c"
     },
     "src/__pycache__/analysis.cpython-311.pyc": {
-      "checksum": "e2816e3bf85fb503b300253869fe258f"
+      "checksum": "ffa9c2c4fc3e794fb4e52a66867ac20f"
     },
     "src/__pycache__/analysis2.cpython-311.pyc": {
       "checksum": "2a8de4ee8e8b6edf87a0d8a663e3e286"
@@ -515,7 +524,7 @@
       "checksum": "62e8da701bb4f1dd1cc66cd685ad66d7"
     },
     "src/__pycache__/data_inputs.cpython-311.pyc": {
-      "checksum": "e14ff50a713180196b229b13a34a19f6"
+      "checksum": "2322a7756eac56d8a09c8e07a05daeac"
     },
     "src/__pycache__/dev.cpython-311.pyc": {
       "checksum": "16e14e847f71a1f05d5ad9daa084e0b3"
@@ -524,7 +533,7 @@
       "checksum": "e3dd58e5053709b64f2c7c82c7a9933b"
     },
     "src/__pycache__/pin_store.cpython-311.pyc": {
-      "checksum": "af0f9fadaf95a278f830832987d68d32"
+      "checksum": "89361ce07b9ec60cbb4a1bbc702f4144"
     },
     "src/__pycache__/reference_client.cpython-311.pyc": {
       "checksum": "d23516126da947d35bc24217b3c5af9e"
@@ -545,16 +554,16 @@
       "checksum": "d4cb24cd1cda5f26d6c73d7d1c6d3e77"
     },
     "src/data_inputs.py": {
-      "checksum": "1dd0904d10cfe09a6da2d7e49e88401a"
+      "checksum": "4601b7e2b6e47d90656c326e37e4f9a5"
     },
     "src/pin_store.py": {
-      "checksum": "0a2ac7a339aa05b79223824f239d9b0f"
+      "checksum": "5d296533a17641aef7eb41e34ca52974"
     },
     "src/utils.py": {
       "checksum": "b02a6325d57b12746322667ac8171475"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "b16dc246a03d138d73798d7909183c3f"
+      "checksum": "18d40f7a4e966b109ec43869c0979406"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc.29992": {
       "checksum": "0b468f9cb7d75d918e71785eda05f39e"
@@ -575,7 +584,7 @@
       "checksum": "9eb99463ff0642891e5d8b810db0ef1c"
     },
     "tests/__pycache__/test_data_inputs.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "79410b72322096d5e8194be2dc8286d3"
+      "checksum": "b1e20a9c17a2f4d974b52c375e9b4976"
     },
     "tests/__pycache__/test_dev.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "30a5563f7d9b3d3951053820fa2a2182"
@@ -584,16 +593,19 @@
       "checksum": "a60a2fd85ae05e7e397de5136eda7a2c"
     },
     "tests/__pycache__/test_main.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "0574e3ccb3e431b79d9e906e3b2223c2"
+      "checksum": "b07767a2929476c58faaabdb62ccc370"
     },
     "tests/__pycache__/test_pin_store.cpython-311-pytest-9.0.2.pyc": {
-      "checksum": "4cd16414678923e910ec1400cdc16d84"
+      "checksum": "98bc01e5951983a2d30c3deb82a3c401"
     },
     "tests/__pycache__/test_reference_client.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "c472aa2ecafc26da4ddf84ef876c41c3"
     },
     "tests/__pycache__/test_refresh.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "9147d9924cc56a2fc0948a78c6f33d1a"
+    },
+    "tests/__pycache__/test_themes_e2e.cpython-311-pytest-9.0.2.pyc": {
+      "checksum": "7130d5db73f9105d1287235b1f4511e2"
     },
     "tests/__pycache__/test_utils.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "67edf990158696955ca26104a8aa9b1b"
@@ -605,7 +617,7 @@
       "checksum": "18df255f3c88f32df4d74ef78ad3be62"
     },
     "tests/fixtures/enriched_planet.yaml": {
-      "checksum": "5953786b23b1b8f4ea3a8132f0edf6f8"
+      "checksum": "5a81e0ea65355523b1df8220bdd84516"
     },
     "tests/fixtures/reference/fmr-economies.json": {
       "checksum": "fd675b7aa24070522ff8b84c07499358"
@@ -629,13 +641,16 @@
       "checksum": "570966013d037842f50ccd182572abe4"
     },
     "tests/test_data_inputs.py": {
-      "checksum": "6b75855ae6c6e8f2f302c15996fc2f35"
+      "checksum": "13a70ba86ee9df6f48e9f4f98dc89d67"
     },
     "tests/test_main.py": {
-      "checksum": "bc2f3a341ce8aa30b8961c8e5d56eff4"
+      "checksum": "73688f6415bff5055ead16027a619359"
     },
     "tests/test_pin_store.py": {
-      "checksum": "4b29df4dd36d72b14ba9635fbee7f0b4"
+      "checksum": "f48a68cb212e08eedacd53f3cae0c358"
+    },
+    "tests/test_themes_e2e.py": {
+      "checksum": "e42257bd74f538d18f022e133be722d7"
     },
     "tests/test_utils.py": {
       "checksum": "0e081518bf0694cdd3d9062d327e82d9"
