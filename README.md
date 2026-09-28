@@ -44,6 +44,12 @@ flowchart LR
     class api here
 ```
 
+The diagram still shows the single-theme chain, which runs until rollout step 2: three pins
+built from `indicator-selection.yaml`. From step 2 the API reads the themes index, the shared
+reference and two pins per theme, built from `themes.yaml`. All four copies of this diagram are
+redrawn together at step 6
+([design → Rollout](https://github.com/WB-DECIS/cpf-report/blob/claude/vigilant-mayer-k6q1po/specs/2026-09-25-multi-theme-design.md#rollout)).
+
 > **The whole chain — contracts, environment variables, what to re-run when an indicator
 > changes, and the known sharp edges — is documented once, in
 > [cpf-report → System architecture](https://github.com/WB-DECIS/cpf-report#system-architecture).**
