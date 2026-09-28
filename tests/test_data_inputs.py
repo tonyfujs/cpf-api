@@ -6,6 +6,7 @@ No Excel file and no live network are required: reference parsing uses the
 recorded JSON fixtures under tests/fixtures/reference/.
 """
 
+import logging
 from pathlib import Path
 
 import pandas as pd
@@ -29,6 +30,7 @@ from src.data_inputs import (
     load_aggregation_exclusions,
     load_country_reference,
     payloads_from_dir,
+    sector_mean_exclusions,
 )
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "reference"
@@ -266,11 +268,13 @@ class TestLoadAggregationExclusions:
         p.write_text("Climate change:\n  - total_ghg_emissions\n")
         assert load_aggregation_exclusions(p) == {"total_ghg_emissions"}
 
-    def test_validates_against_valid_short_names(self, tmp_path):
+    def test_unknown_names_are_dropped_with_a_warning(self, tmp_path, caplog):
         p = tmp_path / "bad.yaml"
-        p.write_text("Fake:\n  - nonexistent_indicator\n")
-        with pytest.raises(ValueError, match="Unknown indicator"):
-            load_aggregation_exclusions(p, valid_short_names={"total_ghg_emissions"})
+        p.write_text("Climate change:\n  - total_ghg_emissions\nFake:\n  - nonexistent_indicator\n")
+        with caplog.at_level(logging.WARNING, logger="src.data_inputs"):
+            result = load_aggregation_exclusions(p, valid_short_names={"total_ghg_emissions"})
+        assert result == {"total_ghg_emissions"}
+        assert "nonexistent_indicator" in caplog.text
 
     def test_no_validation_without_valid_set(self, tmp_path):
         p = tmp_path / "any.yaml"
@@ -286,3 +290,16 @@ class TestLoadAggregationExclusions:
         p = tmp_path / "multi.yaml"
         p.write_text("Climate change:\n  - total_ghg_emissions\nAgriculture:\n  - cereal_yield\n")
         assert load_aggregation_exclusions(p) == {"total_ghg_emissions", "cereal_yield"}
+
+
+# ===================================================================
+# sector_mean_exclusions
+# ===================================================================
+
+def test_sector_mean_exclusions_keeps_only_explicit_false():
+    metadata = {
+        "total_ghg_emissions": {"sector": "Climate change", "sector_mean": False},
+        "cereal_yield": {"sector": "Agriculture", "sector_mean": True},
+        "forest_area": {"sector": "Environment"},
+    }
+    assert sector_mean_exclusions(metadata) == {"total_ghg_emissions"}

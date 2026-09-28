@@ -11,12 +11,15 @@ helpers that remain on the API side:
   * the SDMX FMR reference parsing (regions / income groups / hierarchies),
   * ``_attach_classification_codes`` (attach region/income codes to observations),
   * ``configure`` — populate the region/income abbreviation globals from a ref,
-  * ``load_aggregation_exclusions`` — sector-aggregate exclusion list.
+  * ``sector_mean_exclusions`` — a theme's sector-aggregate exclusions, from its
+    indicator metadata (``sector_mean: false``),
+  * ``load_aggregation_exclusions`` — the legacy exclusion file, read only in
+    legacy mode (``CPF_LEGACY_PINS=1``).
 
-``configure`` / ``load_aggregation_exclusions`` are used by the running API; the
-reference-parsing helpers (``load_country_reference`` etc.) are used by the test
-suite (``conftest.py``'s autouse fixture) and ``local_utils.py``. The FMR payloads
-are passed in; ``payloads_from_dir`` reads the recorded ``inputs/reference/*.json``
+``configure`` is used by the running API, ``load_aggregation_exclusions`` only in
+legacy mode (via ``pin_store``); the reference-parsing helpers (``load_country_reference``
+etc.) are used by the test suite (``conftest.py``'s autouse fixture) and ``local_utils.py``.
+The FMR payloads are passed in; ``payloads_from_dir`` reads the recorded ``inputs/reference/*.json``
 for tests and offline use. (The live FMR/Data360 fetch now lives in cpf-data360-sync.)
 
 Exports
@@ -34,10 +37,13 @@ configure(ref)                    → populate the abbreviation/validity globals
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 import pandas as pd
 import yaml
+
+logger = logging.getLogger(__name__)
 
 REFERENCE_DIR = Path(__file__).parent.parent / "inputs" / "reference"
 
@@ -291,8 +297,19 @@ def configure(ref: pd.DataFrame) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Aggregation-exclusion loader
+# Sector-aggregate exclusions
 # ---------------------------------------------------------------------------
+
+def sector_mean_exclusions(indicator_metadata: dict[str, dict]) -> set[str]:
+    """
+    Short names kept out of their sector's mean: those whose metadata carries
+    ``sector_mean: false``. A missing flag means ``true``.
+    """
+    return {
+        short for short, meta in indicator_metadata.items()
+        if meta.get("sector_mean", True) is False
+    }
+
 
 def load_aggregation_exclusions(
     filepath: str | Path,
@@ -303,8 +320,8 @@ def load_aggregation_exclusions(
     aggregate calculations (percentile_rank_sector_mean).
 
     The YAML structure is ``{sector: [short_name, ...]}``. Returns a flat set of
-    short_names. If ``valid_short_names`` is given, every listed name must be a
-    member or a ``ValueError`` is raised. Empty/None file → empty set.
+    short_names. If ``valid_short_names`` is given, names outside it are logged
+    at WARNING and dropped. Empty/None file → empty set.
     """
     with open(filepath, "r", encoding="utf-8") as f:
         raw: dict[str, list[str]] = yaml.safe_load(f)
@@ -317,8 +334,10 @@ def load_aggregation_exclusions(
     if valid_short_names is not None:
         unknown = flat - set(valid_short_names)
         if unknown:
-            raise ValueError(
-                f"Unknown indicator short_names in aggregation_exclusions: {unknown}"
+            logger.warning(
+                "Ignoring unknown indicator short_names in aggregation_exclusions: %s",
+                sorted(unknown),
             )
+            flat -= unknown
 
     return flat

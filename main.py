@@ -8,8 +8,9 @@ Start locally:
 
 Endpoints
 ---------
-GET /get_data?country=<ISO3>
-GET /indicators
+GET /themes
+GET /get_data?country=<ISO3>[&theme=<id>]
+GET /indicators[?theme=<id>]
 GET /regions
 GET /income_groups
 GET /countries[?country_code=<ISO3>]
@@ -23,8 +24,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from src import data_inputs
-from src.data_inputs import load_aggregation_exclusions
-from src.pin_store import get_board, read_snapshot
+from src.pin_store import ThemeSnapshot, get_board, load_registry
 from src.analysis import preprocess_data
 
 # ---------------------------------------------------------------------------
@@ -37,21 +37,22 @@ app = FastAPI(
     version="2.0.0",
 )
 
+# Read only in legacy mode (CPF_LEGACY_PINS=1); themes carry their own exclusions.
 AGGREGATION_EXCLUSIONS_PATH = Path(__file__).parent / "aggregation_exclusions.yaml"
+DEFAULT_THEME = "planet"
 
 # Loaded once at startup from the pins published by the cpf-data360-sync job.
-_snapshot = read_snapshot(get_board())
-_data: pd.DataFrame = _snapshot.data
-_ref: pd.DataFrame = _snapshot.ref
-_indicators = _snapshot.selection
-_indicator_metadata = _snapshot.indicator_metadata
-_indicator_records = _snapshot.records
+_registry = load_registry(get_board(), legacy_exclusions_path=AGGREGATION_EXCLUSIONS_PATH)
+_ref: pd.DataFrame = _registry.ref
+_themes: dict[str, ThemeSnapshot] = _registry.themes
 
-# Populate region/income abbreviation maps from the reference table.
+# Populate region/income abbreviation maps from the shared reference table.
 data_inputs.configure(ref=_ref)
-_aggregation_exclusions = load_aggregation_exclusions(
-    AGGREGATION_EXCLUSIONS_PATH, valid_short_names=set(_indicators)
-)
+_theme_records = [
+    {"theme_id": t.theme_id, "theme_name": t.theme_name,
+     "order": t.order, "generated_at": t.generated_at}
+    for t in _themes.values()
+]
 _region_records = [
     {"region_id": code, "region_name": name}
     for code, name in data_inputs.REGION_ABBREV.items()
@@ -83,47 +84,72 @@ def _serialize(obj):
     return obj
 
 
+def _get_theme(theme: str) -> ThemeSnapshot:
+    """Return the theme's snapshot, or raise a 422 that lists the valid theme ids."""
+    if theme not in _themes:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown theme '{theme}'. Valid themes: {', '.join(_themes)}",
+        )
+    return _themes[theme]
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
 
+@app.get("/themes", response_class=JSONResponse)
+def get_themes():
+    """
+    Return the themes served, in tab order, as records with ``theme_id``,
+    ``theme_name``, ``order`` and ``generated_at``.
+    """
+    return JSONResponse(content=_theme_records)
+
+
 @app.get("/get_data", response_class=JSONResponse)
 def get_data(
     country: str = Query(..., description="ISO-3 country code, e.g. 'PER'"),
+    theme: str = Query(DEFAULT_THEME, description="Theme id, as listed by GET /themes"),
 ):
     """
-    Run the full analysis for one country.
+    Run the full analysis for one country in one theme.
 
-    Returns a JSON object with four keys:
+    Returns a JSON object with the theme served and four tables:
+    - **theme** – the theme id, echoed
     - **values** – country value + group means at country best year
     - **percentile_rank** – global PR + group-mean PRs at country best year
     - **percentile_rank_sector_mean** – sub-category-weighted sector means of PR columns (0-100)
     - **distance** – benchmarking scores (income_group + region)
     """
-    available = _data["country_code"].dropna().unique().tolist()
+    snap = _get_theme(theme)
+    available = snap.data["country_code"].dropna().unique().tolist()
     if country not in available:
         raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
     try:
         result = preprocess_data(
-            _data, _ref, country_code=country, indicators=_indicators,
-            indicator_metadata=_indicator_metadata, aggregation_exclusions=_aggregation_exclusions,
+            snap.data, _ref, country_code=country, indicators=snap.selection,
+            indicator_metadata=snap.indicator_metadata, aggregation_exclusions=snap.exclusions,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Internal error: {exc}") from exc
-    return JSONResponse(content=_serialize(result))
+    return JSONResponse(content={"theme": snap.theme_id, **_serialize(result)})
 
 
 @app.get("/indicators", response_class=JSONResponse)
-def get_indicators():
+def get_indicators(
+    theme: str = Query(DEFAULT_THEME, description="Theme id, as listed by GET /themes"),
+):
     """
-    Return the selected indicators as a list of records with ``short_name``,
-    ``full_name``, ``sector``, ``direction``, ``sub_category`` and ``label``
-    columns (ingestible as a DataFrame). Only indicators served by the current
-    snapshot are included.
+    Return one theme's indicators, in list order, as records with ``short_name``,
+    ``full_name``, ``sector``, ``direction``, ``sub_category``, ``label`` and
+    ``theme`` columns (ingestible as a DataFrame). Only indicators served by the
+    theme's snapshot are included.
     """
-    return JSONResponse(content=_indicator_records)
+    snap = _get_theme(theme)
+    return JSONResponse(content=[{**record, "theme": snap.theme_id} for record in snap.records])
 
 
 @app.get("/regions", response_class=JSONResponse)

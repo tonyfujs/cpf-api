@@ -4,7 +4,7 @@
 
 This repository re-implements the logic of a GRID benchmarking workbook as clean, modular Python functions, then exposes the results through a thin FastAPI layer.
 
-Indicator data comes from the **World Bank Data360 API** (`https://data360api.worldbank.org`), and the list of indicators + their metadata comes from an **enriched indicator-selection YAML** (`WB-DECIS/cpf-indicator-selection`). A standalone **refresh job** — the sibling **cpf-data360-sync** repo — pulls Data360 observations and the FMR country reference, then publishes them as **pins**; this API reads those pins at startup. The original Excel-formula logic is documented in `docs/excel-logic.md` and faithfully replicated in `utils.py`/`benchmarking.py`.
+Indicator data comes from the **World Bank Data360 API** (`https://data360api.worldbank.org`), and the list of indicators + their metadata comes from an **enriched indicator-selection YAML** (`WB-DECIS/cpf-indicator-selection`). A standalone **refresh job** — the sibling **cpf-data360-sync** repo — pulls Data360 observations and the FMR country reference, then publishes them as **pins** — two per theme, plus a shared country reference and a themes index; this API reads those pins at startup and serves each theme separately. The original Excel-formula logic is documented in `docs/excel-logic.md` and faithfully replicated in `utils.py`/`benchmarking.py`.
 
 ## Architecture
 
@@ -21,23 +21,24 @@ src/
   benchmarking.py     # Layer 2 – Pure functions: benchmarking helpers
   analysis.py         # Layer 3 – Orchestration: runs full analysis for one country
 
-main.py               # FastAPI app: reads pins at startup, wraps preprocess_data()
+main.py               # FastAPI app: loads the theme registry at startup, wraps preprocess_data()
 ```
 
 ### Layer responsibilities
 
-**Data acquisition (separate repo)** – fetching Data360 + FMR and publishing the three pins (`cpf_observations`, `cpf_country_reference`, `cpf_metadata`) is done by the standalone **cpf-data360-sync** job. This repo only reads them; see that repo for the pipeline and the pin contract.
+**Data acquisition (separate repo)** – fetching Data360 + FMR and publishing the pins (per theme `cpf_observations_<theme>` + `cpf_metadata_<theme>`, the shared `cpf_country_reference`, and the `cpf_themes` index, written last) is done by the standalone **cpf-data360-sync** job. This repo only reads them; see that repo for the pipeline and the pin contract.
 
-**`src/pin_store.py`** – read seam over the `pins` library. `board_folder` locally, `board_connect` on Posit Connect (env `CPF_PINS_BOARD`). `read_snapshot` loads the three pins at startup (`write_snapshot` is retained only for its round-trip test). The pin names are defined here as the module constants `OBS_PIN` / `REF_PIN` / `META_PIN` (env-overridable via `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`) — the single source of truth for the pin names.
+**`src/pin_store.py`** – read seam over the `pins` library. `board_folder` locally, `board_connect` on Posit Connect (env `CPF_PINS_BOARD`). `load_registry` reads the themes index named by `THEMES_PIN` (`CPF_PIN_THEMES`, default `tfujs/cpf_themes`), then the shared reference and one `ThemeSnapshot` per theme, using the pin names the index lists **verbatim**. A theme whose pins cannot be read is logged at ERROR and skipped; an unreadable index or reference, or zero themes, fails startup. At load each theme's `region_code` / `income_group_code` are dropped and re-attached from the shared reference, and its sector-mean exclusions come from `sector_mean: false` in its metadata. `CPF_LEGACY_PINS=1` (rollout only) instead serves the single-theme pins `OBS_PIN` / `REF_PIN` / `META_PIN` (`CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`) as theme `planet` through `read_snapshot` (`write_snapshot` is retained only for its round-trip test).
 
 **`src/data_inputs.py`** – FMR reference parsing + classification helpers (no Excel):
 - `load_country_reference(payloads)` → country classification reference DataFrame
 - `payloads_from_dir(dir)` → the five FMR payloads read from `inputs/reference/` (tests/offline)
 - `configure(ref)` → populate `REGION_ABBREV` / `INCOME_GROUP_ABBREV` / `VALID_*` globals in place
 - `_attach_classification_codes(data, ref)` → attach region/income codes to observations
-- `load_aggregation_exclusions(path, valid_short_names)` → sector-aggregate exclusion set
+- `sector_mean_exclusions(indicator_metadata)` → a theme's sector-aggregate exclusion set (`sector_mean: false`)
+- `load_aggregation_exclusions(path, valid_short_names)` → legacy-mode exclusion set from `aggregation_exclusions.yaml`; unknown names are logged at WARNING and dropped
 
-Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label}}`), the ordered selection, and the `/indicators` records are read from the `cpf_metadata` pin (produced by cpf-data360-sync).
+Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label, sector_mean}}`), the ordered selection, and the `/indicators` records (in list order) are read from each theme's `cpf_metadata_<theme>` pin (produced by cpf-data360-sync).
 
 **`src/utils.py`** – pure functions with no I/O, each replicating an Excel formula or pattern:
 - Best-year selection (`get_best_year_for_indicator`)
@@ -60,8 +61,8 @@ Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, l
   - `"distance"` – benchmarking scores (income_group + region)
 
 **`main.py`** – FastAPI app:
-- Reads the snapshot from pins once at startup (`read_snapshot(get_board())`) into `_data` / `_ref` / `_indicators` / `_indicator_metadata`, then `data_inputs.configure(_ref)`
-- Endpoints: `GET /get_data?country=<ISO3>`, `/indicators`, `/regions`, `/income_groups`, `/countries`
+- Loads the theme registry once at startup (`load_registry(get_board())`) into `_ref` and `_themes` (`{theme_id: ThemeSnapshot}`, in tab order), then calls `data_inputs.configure(_ref)` once
+- Endpoints: `GET /themes`, `/get_data?country=<ISO3>&theme=<id>`, `/indicators?theme=<id>`, `/regions`, `/income_groups`, `/countries`. `theme` defaults to `planet`; an unknown theme returns 422 (`Unknown theme '<x>'. Valid themes: …`); `/get_data` echoes a top-level `theme`; `/indicators` adds `theme` to each record as it serves it (the stored records are not modified)
 - `_serialize()` helper converts numpy/pandas types to JSON-safe Python types
 
 ## Development Setup
@@ -75,19 +76,24 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 
 # 1. Populate a local pins board by running the cpf-data360-sync job (in that repo):
-#    CPF_PINS_BOARD=folder CPF_PINS_FOLDER=./data/pins python -m cpf_sync.pipeline
+#    CPF_SELECTION_DIR=../cpf-indicator-selection CPF_PINS_BOARD=folder CPF_PINS_FOLDER=./data/pins python -m cpf_sync.pipeline
 
 # 2. Run the API against that board
-CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
+CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins CPF_PIN_THEMES=cpf_themes uvicorn main:app --reload
+
+# Interim, until the multi-theme sync job ships: cpf_themes does not exist yet, and the
+# command above fails at startup with a PinsError for cpf_themes. Run today's sync job's
+# folder board (bare pin names) in legacy mode instead:
+#    CPF_LEGACY_PINS=1 CPF_PIN_OBSERVATIONS=cpf_observations CPF_PIN_REFERENCE=cpf_country_reference CPF_PIN_METADATA=cpf_metadata CPF_PINS_BOARD=folder CPF_PINS_FOLDER=../cpf-data360-sync/data/pins uvicorn main:app --reload
 ```
 
 Swagger UI is available at http://127.0.0.1:8000/docs once the server is running.
 
-Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), and the pin-name overrides `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` (defined in `src/pin_store.py`). On Posit Connect: `CPF_PINS_BOARD=connect` + `CONNECT_SERVER` + `CONNECT_API_KEY` (the latter two read by the `pins` library). Indicator-selection and fetch settings (`CPF_INDICATOR_YAML`, `CPF_PILLAR`, `CPF_TIME_FROM`) now live with the cpf-data360-sync job.
+Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF_PINS_FOLDER` (local board dir, default `data/pins`), `CPF_PIN_THEMES` (the themes index pin, default `tfujs/cpf_themes`; `cpf_themes` for a local folder board), and `CPF_LEGACY_PINS=1` (rollout only: serve the single-theme pins named by `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` as theme `planet`, with `aggregation_exclusions.yaml`). All are read in `src/pin_store.py`. On Posit Connect: `CPF_PINS_BOARD=connect` + `CONNECT_SERVER` + `CONNECT_API_KEY` (the latter two read by the `pins` library). Indicator-selection and fetch settings (`CPF_SELECTION_DIR`, `CPF_THEMES`, `CPF_TIME_FROM`) live with the cpf-data360-sync job.
 
 ## Key Domain Concepts
 
-**Indicators**: sustainability/development metrics selected via the enriched YAML. Iteration 1 covers the 26 "planet"-pillar indicators across 4 sectors (Agriculture, Climate change, Environment, Water). Each has a `direction`: `"higher_is_better"` or `"lower_is_better"`, which flips the percentile rank.
+**Indicators**: sustainability/development metrics selected via the enriched YAML. They are grouped into **themes** (Planet, Infrastructure, …), each with its own list, pins and snapshot; Planet covers 26 indicators across 4 sectors (Agriculture, Climate change, Environment, Water). An indicator is identified by `(theme, short_name)`: two themes may share a `short_name` or a sector name without mixing. Each has a `direction`: `"higher_is_better"` or `"lower_is_better"`, which flips the percentile rank.
 
 **Best year logic**: For a given country and indicator, the "best year" is the most recent year that country has data, *provided* at least 80 countries globally also have data in that year. If not, the sentinel `">2010"` is used and the analysis averages all post-2010 observations for that country.
 
@@ -99,15 +105,15 @@ Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF
 
 ## Adding or Modifying Indicators
 
-1. Add the indicator to the enriched `indicator-selection.yaml` (upstream `WB-DECIS/cpf-indicator-selection`, consumed by cpf-data360-sync) under `planet: <sector_key>:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`.
+1. Add the indicator to its theme's file `themes/<id>.yaml` (upstream `WB-DECIS/cpf-indicator-selection`, consumed by cpf-data360-sync) under a sector's `indicators:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`; add `sector_mean: false` to keep it out of its sector's mean. A new theme also needs an entry in `themes.yaml`.
 2. Resolve `dataset_id` from the Data360 metadata endpoint — it is **not** the code prefix (e.g. `AG_SH_OFFFR` lives in `WB_AFS`). The **cpf-data360-sync** job performs this resolution when it builds the pins.
-3. Re-run the **cpf-data360-sync** job to republish the pins. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` here are needed unless the formula logic differs.
+3. Re-run the **cpf-data360-sync** job to republish the pins, then restart the API (it reads the pins at startup). For a new theme, first grant the API viewer access to its two new pins. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` here are needed unless the formula logic differs.
 
 ## Deployment
 
 The API is deployed to **Posit Connect** using `rsconnect-python`. Deployment metadata lives in `rsconnect-python/cpf-api.json`. See `README.md` for the deployment command.
 
-The pins the API reads are written by the **cpf-data360-sync** job (a scheduled Connect Quarto job publishing to a Connect pins board); the API reads them via `CPF_PINS_BOARD=connect`. See the cpf-data360-sync repo for its deployment and scheduling.
+The pins the API reads are written by the **cpf-data360-sync** job (a scheduled Connect Quarto job publishing to a Connect pins board); the API reads them via `CPF_PINS_BOARD=connect` and `CPF_PIN_THEMES`, and needs viewer access to the index, the reference and every theme's two pins (Connect creates each pin owner-only). Two git-backed contents run the same code: `dev-cpf-api` tracks `DEV` with `CPF_PIN_THEMES=<sync-owner>/dev_cpf_themes` (and reads the `dev_*` pins the index lists), `cpf-api` tracks `main` with `CPF_PIN_THEMES=<sync-owner>/cpf_themes`. Branch workflow: feature branch from `DEV` → PR into `DEV` → check the DEV chain → PR `DEV` → `main`; hotfixes branch from `main` and are merged back into `DEV`. README → "Data pins on Connect" has legacy mode (`CPF_LEGACY_PINS=1`) and the deploy order. See the cpf-data360-sync repo for its deployment and scheduling.
 
 ## Claude Skills
 
@@ -405,7 +411,7 @@ Even 5–10 such reference-value tests across key functions provides strong regr
 ## Guidelines for AI Assistants
 
 - **Preserve Excel parity**: every formula in `utils.py` must match its documented Excel counterpart exactly. When in doubt, consult `docs/excel-logic.md` or `QUESTIONS.md`.
-- **Keep layers separate**: `utils.py`/`benchmarking.py` must remain pure (no I/O). `pin_store` is the only storage I/O here (it reads the three pins); `main.py` loads them at startup and must not leak I/O into the pure layers. Data360/FMR fetching lives in the separate cpf-data360-sync repo, not here.
+- **Keep layers separate**: `utils.py`/`benchmarking.py` must remain pure (no I/O). `pin_store` is the only storage I/O here (it reads the themes index, the shared reference and each theme's pins); `main.py` loads them at startup and must not leak I/O into the pure layers. Data360/FMR fetching lives in the separate cpf-data360-sync repo, not here.
 - **Indicator metadata is the enriched YAML**: `short_name` is the stable public identifier — never change it for an existing indicator. Resolve `dataset_id` from Data360 metadata, not the code prefix.
 - **Never require the network or Excel in tests**: use a local `pins.board_folder`/`board_temp` for pin round-trips; reference parsing uses `inputs/reference/*.json` via `payloads_from_dir`.
 - **JSON serialization**: all numpy/pandas types must pass through `_serialize()` in `main.py` before being returned from the API. Extend that function if new types are introduced.
