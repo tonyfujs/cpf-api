@@ -306,6 +306,22 @@ class TestGetBestYearForIndicator:
         result = get_best_year_for_indicator(data, "ind_x", "TGT")
         assert result == YEAR_SENTINEL
 
+    def test_most_recent_skips_threshold(self):
+        """80 countries (not > 80) → the year itself when flagged most_recent."""
+        data = _make_indicator_data(80, "ind_x", 2020)
+        assert get_best_year_for_indicator(data, "ind_x", "TGT", most_recent=True) == 2020
+        assert get_best_year_for_indicator(data, "ind_x", "TGT") == YEAR_SENTINEL
+
+    def test_most_recent_uses_country_latest_year(self):
+        """The country alone in 2021, 80 others in 2020 → 2021 when flagged."""
+        data = _make_indicator_data(81, "ind_x", 2020, target_year=2021)
+        assert get_best_year_for_indicator(data, "ind_x", "TGT", most_recent=True) == 2021
+        assert get_best_year_for_indicator(data, "ind_x", "TGT") == YEAR_SENTINEL
+
+    def test_most_recent_no_data_returns_none(self, sample_data):
+        result = get_best_year_for_indicator(sample_data, "nonexistent", "AAA", most_recent=True)
+        assert result is None
+
 
 # ===================================================================
 # group_mean_percentile

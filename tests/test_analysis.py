@@ -279,3 +279,30 @@ class TestInxExclusion:
         )
         df = result["distance"]
         assert len(df) == len(_INDICATORS) * 2
+
+
+# ---------------------------------------------------------------------------
+# most_recent: the country's latest year, never the ">2010" average
+# ---------------------------------------------------------------------------
+
+class TestMostRecent:
+
+    def test_flagged_indicator_uses_latest_year_below_threshold(
+        self, analysis_data, analysis_ref, indicator_metadata, monkeypatch,
+    ):
+        # Restore the 80-country rule: 4 countries never pass it.
+        monkeypatch.setattr(src.utils, "MIN_COUNTRIES_FOR_LATEST", 80)
+        metadata = {
+            **indicator_metadata,
+            "cereal_yield": {**indicator_metadata["cereal_yield"], "most_recent": True},
+        }
+        result = _run(analysis_data, analysis_ref, metadata)
+
+        values = result["values"].set_index("indicator_short")
+        assert values.loc["cereal_yield", "country_best_year"] == 2018
+        assert values.loc["cereal_yield", "country_value"] == pytest.approx(4000.0)  # not 3900
+        assert values.loc["cereal_yield", "group_mean_region"] == pytest.approx(4250.0)
+        pr = result["percentile_rank"].set_index("indicator_short")
+        assert pr.loc["cereal_yield", "country_best_year"] == 2018
+        # Unflagged indicators keep the 80-country rule.
+        assert values.loc["water_stress_withdrawal_ratio", "country_best_year"] == ">2010"

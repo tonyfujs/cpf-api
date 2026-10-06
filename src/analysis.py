@@ -151,7 +151,9 @@ def preprocess_data(
 
     for ind in indicators:
         meta = indicator_metadata[ind]
-        country_best_year = get_best_year_for_indicator(data, ind, country_code)
+        country_best_year = get_best_year_for_indicator(
+            data, ind, country_code, most_recent=meta.get("most_recent", False),
+        )
         country_val, pool_df = resolve_country_window(
             data, country_code, ind, country_best_year,
         )

@@ -74,13 +74,13 @@
       "checksum": "113db6b680776c48187f62ab53629513"
     },
     "CLAUDE.md": {
-      "checksum": "d4dd88e778e7377b4ccae0edd858a4f4"
+      "checksum": "814ebb30c4f5fd6ea07e4fda46d5e35b"
     },
     "QUESTIONS.md": {
       "checksum": "16202226c552c72b87769e59f125bd99"
     },
     "README.md": {
-      "checksum": "e83e86844680e89d7310816a59a59242"
+      "checksum": "ef11a61f6a9e5a4b33e85534147ca865"
     },
     "README_files/libs/bootstrap/bootstrap-efbb37e9afcc02144ebbc7afd12a776f.min.css": {
       "checksum": "69e1370d24f3588a03c347013214cccc"
@@ -548,7 +548,7 @@
       "checksum": "6f1926af7a5ca3bf3465e520bc924d66"
     },
     "src/analysis.py": {
-      "checksum": "7626f990e0c1c222d79147c34ea84350"
+      "checksum": "4f8b6d9ba1d05a0fb6c1e2feec3a307b"
     },
     "src/benchmarking.py": {
       "checksum": "d4cb24cd1cda5f26d6c73d7d1c6d3e77"
@@ -560,7 +560,7 @@
       "checksum": "5d296533a17641aef7eb41e34ca52974"
     },
     "src/utils.py": {
-      "checksum": "b02a6325d57b12746322667ac8171475"
+      "checksum": "a53e2ba253beb15ced31b0f5094cb6f8"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "18d40f7a4e966b109ec43869c0979406"
@@ -635,7 +635,7 @@
       "checksum": "17a556a1f2b018a5bfc197d3c410275f"
     },
     "tests/test_analysis.py": {
-      "checksum": "6f399eeaa6128d5b40d8e3eaa280b822"
+      "checksum": "af6954953416f400170ada4d480d5bad"
     },
     "tests/test_benchmarking.py": {
       "checksum": "570966013d037842f50ccd182572abe4"
@@ -653,7 +653,7 @@
       "checksum": "e42257bd74f538d18f022e133be722d7"
     },
     "tests/test_utils.py": {
-      "checksum": "0e081518bf0694cdd3d9062d327e82d9"
+      "checksum": "6441c05a0b07d6271401b324a045e5ee"
     },
     "uv.lock": {
       "checksum": "557a1d8da964e348b3c0208a7eb85ae1"
