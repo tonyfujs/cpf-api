@@ -560,7 +560,7 @@
       "checksum": "5d296533a17641aef7eb41e34ca52974"
     },
     "src/utils.py": {
-      "checksum": "a53e2ba253beb15ced31b0f5094cb6f8"
+      "checksum": "41dcfbf3961b0020ac598846fa390247"
     },
     "tests/__pycache__/conftest.cpython-311-pytest-9.0.2.pyc": {
       "checksum": "18d40f7a4e966b109ec43869c0979406"
@@ -653,7 +653,7 @@
       "checksum": "e42257bd74f538d18f022e133be722d7"
     },
     "tests/test_utils.py": {
-      "checksum": "6441c05a0b07d6271401b324a045e5ee"
+      "checksum": "9333db611b30c750810497d831935397"
     },
     "uv.lock": {
       "checksum": "557a1d8da964e348b3c0208a7eb85ae1"

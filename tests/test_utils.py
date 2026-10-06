@@ -322,6 +322,22 @@ class TestGetBestYearForIndicator:
         result = get_best_year_for_indicator(sample_data, "nonexistent", "AAA", most_recent=True)
         assert result is None
 
+    def test_most_recent_skips_a_null_latest_row(self):
+        """A null value in the country's latest year is not its most recent value."""
+        data = pd.concat([
+            _make_indicator_data(81, "ind_x", 2020),
+            _make_indicator_data(1, "ind_x", 2021),   # TGT alone in 2021 ...
+        ], ignore_index=True)
+        data.loc[data["year"] == 2021, "value"] = float("nan")   # ... with a null value
+        assert get_best_year_for_indicator(data, "ind_x", "TGT", most_recent=True) == 2020
+        # The default path keeps the Excel rule (MAXIFS ignores the value).
+        assert get_best_year_for_indicator(data, "ind_x", "TGT") == YEAR_SENTINEL
+
+    def test_most_recent_only_null_values_returns_none(self):
+        data = _make_indicator_data(81, "ind_x", 2020)
+        data.loc[data["country_code"] == "TGT", "value"] = float("nan")
+        assert get_best_year_for_indicator(data, "ind_x", "TGT", most_recent=True) is None
+
 
 # ===================================================================
 # group_mean_percentile

@@ -66,8 +66,9 @@ def get_best_year_for_indicator(
          for averaging all post-2010 observations for the country and comparison pool.
 
     ``most_recent=True`` (the indicator's ``most_recent`` metadata flag) skips
-    rules 2-3 and always returns the country's most recent year — a deliberate,
-    opt-in deviation from the Excel logic.
+    rules 2-3 and always returns the country's most recent year with a non-null
+    value (None if it has none) — a deliberate, opt-in deviation from the Excel
+    logic.
 
     Returns
     -------
@@ -80,9 +81,12 @@ def get_best_year_for_indicator(
     if country_years.empty:
         return None
 
-    max_year = int(country_years.max())
     if most_recent:
-        return max_year
+        # The country's most recent *value*: a year with only null rows is skipped.
+        valued_years = country_rows.loc[country_rows["value"].notna(), "year"].dropna()
+        return int(valued_years.max()) if not valued_years.empty else None
+
+    max_year = int(country_years.max())
 
     # Mirror Excel: COUNTIFS(Data!C, indicator, Data!F, max_year, Data!G, "<>")
     # Counts rows with a non-null value — excludes NaN / blank but includes zero.
