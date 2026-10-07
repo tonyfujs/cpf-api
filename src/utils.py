@@ -11,6 +11,7 @@ Missing-value conventions
 - None     : returned by lookup functions when no matching data exists
 - np.nan   : returned by calculation functions when the result is mathematically undefined
 - YEAR_SENTINEL (">2010") : sentinel year indicating post-2010 averaging fallback
+                            (never used for indicators flagged most_recent)
 
 Formula map
 -----------
@@ -52,6 +53,7 @@ def get_best_year_for_indicator(
     data: pd.DataFrame,
     indicator: str,
     country_code: str,
+    most_recent: bool = False,
 ) -> int | str | None:
     """
     Country-specific best year (used for the focal country's indicator value
@@ -63,6 +65,11 @@ def get_best_year_for_indicator(
       3. Otherwise → return YEAR_SENTINEL (">2010"). The caller is responsible
          for averaging all post-2010 observations for the country and comparison pool.
 
+    ``most_recent=True`` (the indicator's ``most_recent`` metadata flag) skips
+    rules 2-3 and always returns the country's most recent year with a non-null
+    value (None if it has none) — a deliberate, opt-in deviation from the Excel
+    logic.
+
     Returns
     -------
     int year | ">2010" (no valid post-2010 year found) | None (no data at all)
@@ -73,6 +80,11 @@ def get_best_year_for_indicator(
 
     if country_years.empty:
         return None
+
+    if most_recent:
+        # The country's most recent *value*: a year with only null rows is skipped.
+        valued_years = country_rows.loc[country_rows["value"].notna(), "year"].dropna()
+        return int(valued_years.max()) if not valued_years.empty else None
 
     max_year = int(country_years.max())
 

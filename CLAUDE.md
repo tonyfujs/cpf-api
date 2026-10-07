@@ -38,7 +38,7 @@ main.py               # FastAPI app: loads the theme registry at startup, wraps 
 - `sector_mean_exclusions(indicator_metadata)` → a theme's sector-aggregate exclusion set (`sector_mean: false`)
 - `load_aggregation_exclusions(path, valid_short_names)` → legacy-mode exclusion set from `aggregation_exclusions.yaml`; unknown names are logged at WARNING and dropped
 
-Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label, sector_mean}}`), the ordered selection, and the `/indicators` records (in list order) are read from each theme's `cpf_metadata_<theme>` pin (produced by cpf-data360-sync).
+Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, label, sector_mean, most_recent}}`; pins written before `most_recent` lack it, read as `false`), the ordered selection, and the `/indicators` records (in list order) are read from each theme's `cpf_metadata_<theme>` pin (produced by cpf-data360-sync).
 
 **`src/utils.py`** – pure functions with no I/O, each replicating an Excel formula or pattern:
 - Best-year selection (`get_best_year_for_indicator`)
@@ -95,7 +95,7 @@ Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF
 
 **Indicators**: sustainability/development metrics selected via the enriched YAML. They are grouped into **themes** (Planet, Infrastructure, …), each with its own list, pins and snapshot; Planet covers 26 indicators across 4 sectors (Agriculture, Climate change, Environment, Water). An indicator is identified by `(theme, short_name)`: two themes may share a `short_name` or a sector name without mixing. Each has a `direction`: `"higher_is_better"` or `"lower_is_better"`, which flips the percentile rank.
 
-**Best year logic**: For a given country and indicator, the "best year" is the most recent year that country has data, *provided* at least 80 countries globally also have data in that year. If not, the sentinel `">2010"` is used and the analysis averages all post-2010 observations for that country.
+**Best year logic**: For a given country and indicator, the "best year" is the most recent year that country has data, *provided* at least 80 countries globally also have data in that year. If not, the sentinel `">2010"` is used and the analysis averages all post-2010 observations for that country. An indicator flagged `most_recent: true` in its metadata skips both rules and always uses the country's most recent year (peers are compared in that year).
 
 **Benchmark types**: A country is compared against peers in the same `"income_group"` (High income, Low income, Lower middle income, Upper middle income) or the same `"region"` (8 World Bank regions).
 
@@ -105,7 +105,7 @@ Key environment variables: `CPF_PINS_BOARD` (`folder` default / `connect`), `CPF
 
 ## Adding or Modifying Indicators
 
-1. Add the indicator to its theme's file `themes/<id>.yaml` (upstream `WB-DECIS/cpf-indicator-selection`, consumed by cpf-data360-sync) under a sector's `indicators:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`; add `sector_mean: false` to keep it out of its sector's mean. A new theme also needs an entry in `themes.yaml`.
+1. Add the indicator to its theme's file `themes/<id>.yaml` (upstream `WB-DECIS/cpf-indicator-selection`, consumed by cpf-data360-sync) under a sector's `indicators:` with `short_name`, `dataset_id` (Data360 `DATABASE_ID`), `indicator_id`, `full_name`, `group` (→ sub_category), `direction`, and `label`; add `sector_mean: false` to keep it out of its sector's mean, `dimensions` to pick one Data360 series when it returns several, and `most_recent: true` to always use the country's most recent value. A new theme also needs an entry in `themes.yaml`.
 2. Resolve `dataset_id` from the Data360 metadata endpoint — it is **not** the code prefix (e.g. `AG_SH_OFFFR` lives in `WB_AFS`). The **cpf-data360-sync** job performs this resolution when it builds the pins.
 3. Re-run the **cpf-data360-sync** job to republish the pins, then restart the API (it reads the pins at startup). For a new theme, first grant the API viewer access to its two new pins. No changes to `utils.py`, `benchmarking.py`, or `analysis.py` here are needed unless the formula logic differs.
 
@@ -281,7 +281,7 @@ def test_benchmarking_score_nan_on_missing():
 | `directional_percentile_rank` | both direction values, NaN propagation from empty input |
 | `benchmarking_score` | zero denominator → NaN, None inputs → NaN, score exactly 0 and 1, score outside [0,1] → NaN |
 | `compute_world_worst_corrected` | world worst already on correct side, world worst needs capping, both directions |
-| `get_best_year_for_indicator` | no data → None, >80 countries → year, ≤80 countries → `">2010"` |
+| `get_best_year_for_indicator` | no data → None, >80 countries → year, ≤80 countries → `">2010"`, `most_recent=True` → year whatever the coverage |
 | `get_country_classification` | known country, unknown country → `{region: None, income_group: None}` |
 | `group_mean_percentile` | no matching group → None, single-member group, NaN values in series |
 | `build_percentile_rank_table` | `">2010"` year skipped, None year skipped, normal year processed |
@@ -410,7 +410,7 @@ Even 5–10 such reference-value tests across key functions provides strong regr
 
 ## Guidelines for AI Assistants
 
-- **Preserve Excel parity**: every formula in `utils.py` must match its documented Excel counterpart exactly. When in doubt, consult `docs/excel-logic.md` or `QUESTIONS.md`.
+- **Preserve Excel parity**: every formula in `utils.py` must match its documented Excel counterpart exactly. When in doubt, consult `docs/excel-logic.md` or `QUESTIONS.md`. The one deliberate exception is the opt-in `most_recent` flag, which skips the 80-country rule and the `">2010"` fallback.
 - **Keep layers separate**: `utils.py`/`benchmarking.py` must remain pure (no I/O). `pin_store` is the only storage I/O here (it reads the themes index, the shared reference and each theme's pins); `main.py` loads them at startup and must not leak I/O into the pure layers. Data360/FMR fetching lives in the separate cpf-data360-sync repo, not here.
 - **Indicator metadata is the enriched YAML**: `short_name` is the stable public identifier — never change it for an existing indicator. Resolve `dataset_id` from Data360 metadata, not the code prefix.
 - **Never require the network or Excel in tests**: use a local `pins.board_folder`/`board_temp` for pin round-trips; reference parsing uses `inputs/reference/*.json` via `payloads_from_dir`.
