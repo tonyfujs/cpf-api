@@ -14,8 +14,18 @@ GET /indicators[?theme=<id>]
 GET /regions
 GET /income_groups
 GET /countries[?country_code=<ISO3>]
+
+The pins published by the cpf-data360-sync job are loaded at startup. While the
+server runs, a background thread checks the themes index every
+``CPF_RELOAD_SECONDS`` (default 300; 0 turns it off) and swaps in the new pins
+when the index changes, so a sync run needs no restart.
 """
 from __future__ import annotations
+
+import logging
+import threading
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -24,43 +34,111 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from src import data_inputs
-from src.pin_store import ThemeSnapshot, get_board, load_registry
+from src.pin_store import (
+    RELOAD_SECONDS,
+    Registry,
+    ThemeSnapshot,
+    get_board,
+    load_registry,
+    reload_registry,
+)
 from src.analysis import preprocess_data
 
-# ---------------------------------------------------------------------------
-# App & data loading
-# ---------------------------------------------------------------------------
-
-app = FastAPI(
-    title="CPF data analysis API",
-    description="Benchmarking analysis for a given country.",
-    version="2.0.0",
-)
+logger = logging.getLogger(__name__)
 
 # Read only in legacy mode (CPF_LEGACY_PINS=1); themes carry their own exclusions.
 AGGREGATION_EXCLUSIONS_PATH = Path(__file__).parent / "aggregation_exclusions.yaml"
 DEFAULT_THEME = "planet"
 
-# Loaded once at startup from the pins published by the cpf-data360-sync job.
-_registry = load_registry(get_board(), legacy_exclusions_path=AGGREGATION_EXCLUSIONS_PATH)
-_ref: pd.DataFrame = _registry.ref
-_themes: dict[str, ThemeSnapshot] = _registry.themes
 
-# Populate region/income abbreviation maps from the shared reference table.
-data_inputs.configure(ref=_ref)
-_theme_records = [
-    {"theme_id": t.theme_id, "theme_name": t.theme_name,
-     "order": t.order, "generated_at": t.generated_at}
-    for t in _themes.values()
-]
-_region_records = [
-    {"region_id": code, "region_name": name}
-    for code, name in data_inputs.REGION_ABBREV.items()
-]
-_income_group_records = [
-    {"income_group_id": code, "income_group_name": name}
-    for code, name in data_inputs.INCOME_GROUP_ABBREV.items()
-]
+# ---------------------------------------------------------------------------
+# Data loading and reloading
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _State:
+    """Everything the endpoints serve. A reload replaces it as one object."""
+
+    registry: Registry
+    theme_records: list
+    region_records: list
+    income_group_records: list
+
+
+def _build_state(registry: Registry, previous: Registry | None = None) -> _State:
+    """
+    The endpoints' view of ``registry``. First refills the region/income maps
+    from its reference (``data_inputs.configure``), unless that reference is the
+    version ``previous`` was built from: configure() empties the maps for a moment.
+    """
+    if (previous is None or registry.reference_version is None
+            or registry.reference_version != previous.reference_version):
+        data_inputs.configure(ref=registry.ref)
+    return _State(
+        registry=registry,
+        theme_records=[
+            {"theme_id": t.theme_id, "theme_name": t.theme_name,
+             "order": t.order, "generated_at": t.generated_at}
+            for t in registry.themes.values()
+        ],
+        region_records=[
+            {"region_id": code, "region_name": name}
+            for code, name in data_inputs.REGION_ABBREV.items()
+        ],
+        income_group_records=[
+            {"income_group_id": code, "income_group_name": name}
+            for code, name in data_inputs.INCOME_GROUP_ABBREV.items()
+        ],
+    )
+
+
+_board = get_board()
+_state = _build_state(load_registry(_board, legacy_exclusions_path=AGGREGATION_EXCLUSIONS_PATH))
+
+
+def _reload_once(board) -> bool:
+    """Swap in the new pins if the themes index changed; True if it swapped. Never raises."""
+    global _state
+    current = _state.registry
+    try:
+        registry = reload_registry(board, current)
+        if registry is None:
+            return False
+        state = _build_state(registry, previous=current)
+    except Exception:
+        logger.exception("Pin reload failed; still serving the pins loaded before")
+        return False
+    _state = state
+    # WARNING, like the module's other operator notes: nothing configures INFO logging.
+    logger.warning("Pins reloaded (themes index version %s): %s", registry.index_version,
+                   ", ".join(f"{t.theme_id} generated {t.generated_at}"
+                             for t in registry.themes.values()))
+    return True
+
+
+def _reload_loop(board, interval: int, stop: threading.Event) -> None:
+    """Check the themes index every ``interval`` seconds until ``stop`` is set."""
+    while not stop.wait(interval):
+        _reload_once(board)
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """Run the reload thread while the server runs (legacy mode has no index to watch)."""
+    stop = threading.Event()
+    if RELOAD_SECONDS > 0 and _state.registry.index_version is not None:
+        threading.Thread(target=_reload_loop, args=(_board, RELOAD_SECONDS, stop),
+                         name="pin-reload", daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(
+    title="CPF data analysis API",
+    description="Benchmarking analysis for a given country.",
+    version="2.0.0",
+    lifespan=_lifespan,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -84,14 +162,15 @@ def _serialize(obj):
     return obj
 
 
-def _get_theme(theme: str) -> ThemeSnapshot:
+def _get_theme(state: _State, theme: str) -> ThemeSnapshot:
     """Return the theme's snapshot, or raise a 422 that lists the valid theme ids."""
-    if theme not in _themes:
+    themes = state.registry.themes
+    if theme not in themes:
         raise HTTPException(
             status_code=422,
-            detail=f"Unknown theme '{theme}'. Valid themes: {', '.join(_themes)}",
+            detail=f"Unknown theme '{theme}'. Valid themes: {', '.join(themes)}",
         )
-    return _themes[theme]
+    return themes[theme]
 
 
 # ---------------------------------------------------------------------------
@@ -104,7 +183,7 @@ def get_themes():
     Return the themes served, in tab order, as records with ``theme_id``,
     ``theme_name``, ``order`` and ``generated_at``.
     """
-    return JSONResponse(content=_theme_records)
+    return JSONResponse(content=_state.theme_records)
 
 
 @app.get("/get_data", response_class=JSONResponse)
@@ -122,13 +201,14 @@ def get_data(
     - **percentile_rank_sector_mean** – sub-category-weighted sector means of PR columns (0-100)
     - **distance** – benchmarking scores (income_group + region)
     """
-    snap = _get_theme(theme)
+    state = _state  # one snapshot for the whole request, even if a reload swaps it
+    snap = _get_theme(state, theme)
     available = snap.data["country_code"].dropna().unique().tolist()
     if country not in available:
         raise HTTPException(status_code=404, detail=f"Country '{country}' not found in dataset.")
     try:
         result = preprocess_data(
-            snap.data, _ref, country_code=country, indicators=snap.selection,
+            snap.data, state.registry.ref, country_code=country, indicators=snap.selection,
             indicator_metadata=snap.indicator_metadata, aggregation_exclusions=snap.exclusions,
         )
     except ValueError as exc:
@@ -148,7 +228,7 @@ def get_indicators(
     ``theme`` columns (ingestible as a DataFrame). Only indicators served by the
     theme's snapshot are included.
     """
-    snap = _get_theme(theme)
+    snap = _get_theme(_state, theme)
     return JSONResponse(content=[{**record, "theme": snap.theme_id} for record in snap.records])
 
 
@@ -158,7 +238,7 @@ def get_regions():
     Return the region abbreviation table as a list of records with
     ``region_id`` and ``region_name`` columns (ingestible as a DataFrame).
     """
-    return JSONResponse(content=_serialize(_region_records))
+    return JSONResponse(content=_serialize(_state.region_records))
 
 
 @app.get("/income_groups", response_class=JSONResponse)
@@ -167,7 +247,7 @@ def get_income_groups():
     Return the income group abbreviation table as a list of records with
     ``income_group_id`` and ``income_group_name`` columns (ingestible as a DataFrame).
     """
-    return JSONResponse(content=_serialize(_income_group_records))
+    return JSONResponse(content=_serialize(_state.income_group_records))
 
 
 @app.get("/countries", response_class=JSONResponse)
@@ -181,7 +261,7 @@ def get_countries(
     Return the country reference table as a list of records (ingestible as a DataFrame).
     If ``country_code`` is provided, only rows for that country are returned.
     """
-    df = _ref
+    df = _state.registry.ref
     if country_code is not None:
         df = df[df["country_code"] == country_code]
         if df.empty:

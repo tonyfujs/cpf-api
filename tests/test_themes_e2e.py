@@ -8,6 +8,7 @@ see only its own theme's data.
 
 import importlib
 import sys
+from datetime import datetime, timedelta
 
 import pins
 import pytest
@@ -123,3 +124,27 @@ def test_sector_mean_false_leaves_the_indicator_out_of_its_sector_mean(client):
 
     assert "cereal_yield" in {r["indicator_short"] for r in planet["percentile_rank"]}
     assert [r["sector"] for r in planet["percentile_rank_sector_mean"]] == ["Water"]
+
+
+def test_a_new_sync_run_is_served_without_a_restart(client, monkeypatch):
+    """Last in the file: it publishes new pin versions to the module's board."""
+    main = sys.modules["main"]
+    monkeypatch.setattr(main, "_state", main._state)   # restored afterwards
+    board = main._board
+    later = datetime.now() + timedelta(days=1)         # sorts after the fixture's versions
+    metadata = board.pin_read("cpf_metadata_mirror")
+    metadata["records"][0]["label"] = "Water stress (relabelled)"
+    written = board.pin_write(metadata, "cpf_metadata_mirror", type="json", created=later)
+    index = board.pin_read("cpf_themes")
+    index["themes"][1].update(metadata_version=written.version.version,
+                              generated_at="2026-10-01T06:00:00+00:00")
+    board.pin_write(index, "cpf_themes", type="json", created=later)
+
+    assert main._reload_once(board) is True
+
+    mirror = client.get("/indicators", params={"theme": "mirror"}).json()
+    assert mirror[0]["label"] == "Water stress (relabelled)"
+    generated = {t["theme_id"]: t["generated_at"] for t in client.get("/themes").json()}
+    assert generated == {"planet": "2026-09-25T06:00:00+00:00",
+                         "mirror": "2026-10-01T06:00:00+00:00"}
+    assert main._reload_once(board) is False   # nothing new since

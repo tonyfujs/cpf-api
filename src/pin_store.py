@@ -3,17 +3,21 @@ pin_store.py
 ============
 Layer 1 – storage seam backed by the ``pins`` library.
 
-The cpf-data360-sync refresh job publishes these pins; the API reads them at startup:
+The cpf-data360-sync refresh job publishes these pins; the API reads them at startup,
+then again whenever the themes index changes (``reload_registry``):
 
   * ``cpf_observations_<theme>`` – tidy indicator observations (parquet)
   * ``cpf_metadata_<theme>``     – indicator_metadata + selection + records +
                                    fetch_report + provenance (json)
   * ``cpf_country_reference``    – country reference table, shared (parquet)
   * ``cpf_themes``               – the themes index, written last (json); it lists
-                                   the other pins' names exactly as written
+                                   the other pins' names exactly as written, and
+                                   the version of each to read
 
 ``load_registry`` reads the index named by ``CPF_PIN_THEMES`` and returns the
-shared reference plus one :class:`ThemeSnapshot` per theme. With
+shared reference plus one :class:`ThemeSnapshot` per theme, each read at the
+version the index names (the latest, for an index written before versions were
+recorded), so every theme is a matching pair of pins. With
 ``CPF_LEGACY_PINS=1`` it reads the single-theme pins (``cpf_observations`` /
 ``cpf_country_reference`` / ``cpf_metadata``) instead and serves them as theme
 ``planet``.
@@ -34,7 +38,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pandas as pd
@@ -50,6 +54,9 @@ META_PIN = os.getenv("CPF_PIN_METADATA", "tfujs/cpf_metadata")
 
 # The themes index. Every other pin name comes from inside it, used verbatim.
 THEMES_PIN = os.getenv("CPF_PIN_THEMES", "tfujs/cpf_themes")
+
+# How often main's reload thread checks the themes index, in seconds; 0 turns it off.
+RELOAD_SECONDS = int(os.getenv("CPF_RELOAD_SECONDS", "300"))
 
 # Keys stored inside the metadata pin that map to named Snapshot fields.
 _NAMED_META_KEYS = ("indicator_metadata", "selection", "records", "generated_at")
@@ -129,11 +136,20 @@ class Registry:
 
     ref: pd.DataFrame
     themes: dict  # {theme_id: ThemeSnapshot}
+    index_version: str | None = None      # the themes index version read; None in legacy mode
+    reference_version: str | None = None  # as the index names it; None if it names none
+    failed: tuple = ()                    # listed theme ids whose pins could not be read
 
 
-def read_index(board, name: str) -> dict:
-    """Read the themes index pin (written last by cpf-data360-sync)."""
-    return board.pin_read(name)
+def index_version(board, name: str) -> str:
+    """The latest version of the themes index pin."""
+    return board.pin_meta(name).version.version
+
+
+def read_index(board, name: str) -> tuple[dict, str]:
+    """Read the themes index pin (written last by cpf-data360-sync); returns it and its version."""
+    version = index_version(board, name)
+    return board.pin_read(name, version=version), version
 
 
 def _reclassify(data: pd.DataFrame, ref: pd.DataFrame) -> pd.DataFrame:
@@ -143,14 +159,15 @@ def _reclassify(data: pd.DataFrame, ref: pd.DataFrame) -> pd.DataFrame:
 
 
 def read_theme(board, entry: dict, ref: pd.DataFrame) -> ThemeSnapshot:
-    """Load one theme from the pins its index ``entry`` names."""
-    meta = board.pin_read(entry["metadata_pin"])
+    """Load one theme from the pins its index ``entry`` names, at the versions it names."""
+    meta = board.pin_read(entry["metadata_pin"], version=entry.get("metadata_version"))
+    data = board.pin_read(entry["observations_pin"], version=entry.get("observations_version"))
     return ThemeSnapshot(
         theme_id=entry["theme_id"],
         theme_name=entry["theme_name"],
         order=entry["order"],
         generated_at=entry.get("generated_at"),
-        data=_reclassify(board.pin_read(entry["observations_pin"]), ref),
+        data=_reclassify(data, ref),
         indicator_metadata=meta["indicator_metadata"],
         selection=meta["selection"],
         records=meta["records"],
@@ -179,27 +196,55 @@ def _load_legacy(board, exclusions_path: Path | None) -> Registry:
     return Registry(ref=snap.ref, themes={"planet": planet})
 
 
-def load_registry(board, legacy_exclusions_path: Path | None = None) -> Registry:
+def load_registry(board, legacy_exclusions_path: Path | None = None,
+                  previous: Registry | None = None) -> Registry:
     """
     Load every theme listed in the index pin ``THEMES_PIN``, plus the shared reference.
 
-    A theme whose pins cannot be read is logged at ERROR and left out. Startup
-    fails if the index or the reference cannot be read, or if no theme loads.
-    ``CPF_LEGACY_PINS=1`` reads the legacy single-theme pins instead, with the
-    sector-mean exclusions from ``legacy_exclusions_path``.
+    A theme whose pins cannot be read is logged at ERROR and listed in ``failed``:
+    it keeps its snapshot from ``previous`` (a reload) if it has one, else it is
+    left out. Fails if the index or the reference cannot be read, or if no theme
+    loads. ``CPF_LEGACY_PINS=1`` reads the legacy single-theme pins instead, with
+    the sector-mean exclusions from ``legacy_exclusions_path``.
     """
     if os.getenv("CPF_LEGACY_PINS") == "1":
         logger.warning("CPF_LEGACY_PINS=1: serving the legacy pins as theme 'planet'")
         return _load_legacy(board, legacy_exclusions_path)
 
-    index = read_index(board, THEMES_PIN)
-    ref = board.pin_read(index["reference_pin"])
-    themes = {}
+    index, version = read_index(board, THEMES_PIN)
+    ref = board.pin_read(index["reference_pin"], version=index.get("reference_version"))
+    kept = previous.themes if previous is not None else {}
+    themes, failed = {}, []
     for entry in sorted(index["themes"], key=lambda e: e["order"]):
+        theme_id = entry["theme_id"]
         try:
-            themes[entry["theme_id"]] = read_theme(board, entry, ref)
+            themes[theme_id] = read_theme(board, entry, ref)
         except Exception:
-            logger.exception("Theme '%s' skipped: its pins could not be read", entry["theme_id"])
+            failed.append(theme_id)
+            if theme_id not in kept:
+                logger.exception("Theme '%s' skipped: its pins could not be read", theme_id)
+                continue
+            logger.exception("Theme '%s': its pins could not be read; "
+                             "serving the ones loaded before", theme_id)
+            old = kept[theme_id]
+            themes[theme_id] = replace(old, theme_name=entry["theme_name"], order=entry["order"],
+                                       data=_reclassify(old.data, ref))
     if not themes:
         raise RuntimeError(f"No theme listed in '{THEMES_PIN}' could be loaded")
-    return Registry(ref=ref, themes=themes)
+    return Registry(ref=ref, themes=themes, index_version=version,
+                    reference_version=index.get("reference_version"), failed=tuple(failed))
+
+
+def reload_registry(board, current: Registry) -> Registry | None:
+    """
+    ``current`` loaded afresh when the themes index has a new version, or when a
+    theme failed to load last time (e.g. the API was not yet granted its pins).
+
+    Returns ``None`` when there is nothing to reload, and always in legacy mode.
+    Raises like ``load_registry`` when the index or the reference cannot be read.
+    """
+    if current.index_version is None:
+        return None
+    if index_version(board, THEMES_PIN) == current.index_version and not current.failed:
+        return None
+    return load_registry(board, previous=current)
