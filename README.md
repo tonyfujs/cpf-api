@@ -4,7 +4,8 @@
 
 This API is the **third of four repositories** behind the CPF diagnostics. Upstream,
 the [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job publishes the
-per-theme pins this service reads at startup, built from the theme lists in
+per-theme pins this service reads at startup, and again whenever a sync run publishes
+new ones, built from the theme lists in
 [`cpf-indicator-selection`](https://github.com/WB-DECIS/cpf-indicator-selection). Downstream,
 the [`cpf-report`](https://github.com/WB-DECIS/cpf-report) Shiny app is the only consumer of
 these endpoints.
@@ -30,7 +31,7 @@ flowchart LR
     d360 -->|"observations"| sync
     fmr -->|"country reference"| sync
     sync -->|"writes on every render"| pins
-    pins -->|"read ONCE at API startup"| api
+    pins -->|"read at startup, reloaded when the index changes"| api
     api -->|"HTTPS + Authorization: Key"| rep
     rep --> user
 
@@ -54,9 +55,11 @@ redrawn together at step 6
 > changes, and the known sharp edges — is documented once, in
 > [cpf-report → System architecture](https://github.com/WB-DECIS/cpf-report#system-architecture).**
 >
-> The one most likely to bite you here: **this service reads the pins once, at process
-> start** (`main.py:45`). A successful sync render does not reach a running API until the
-> Connect content is restarted.
+> The one most likely to bite you here: a successful sync render reaches a running API only
+> at its next reload check, every `CPF_RELOAD_SECONDS` (default 300). Each process checks the
+> themes index on its own, so for up to that long two processes can serve different runs.
+> `cpf-report` loads its theme and indicator lists once per process: restart it after adding a
+> theme or a sector.
 
 ## For git-backed deployments on PositConnect
 Two git-backed Connect contents run this API, one per branch:
@@ -111,6 +114,7 @@ Environment variables:
 | `CPF_PINS_BOARD` | `folder` | `folder` → local board; `connect` → Posit Connect board |
 | `CPF_PINS_FOLDER` | `data/pins` | Local board directory |
 | `CPF_PIN_THEMES` | `tfujs/cpf_themes` | Name of the themes index pin. Every other pin name is read from the index. Use `cpf_themes` for a local folder board. |
+| `CPF_RELOAD_SECONDS` | `300` | How often a running server checks the themes index and reloads the pins when it changed; `0` turns reloading off |
 | `CPF_LEGACY_PINS` | *unset* | `1` → ignore the index and serve the single-theme pins below as theme `planet` (rollout only) |
 | `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` | `tfujs/cpf_observations` / `tfujs/cpf_country_reference` / `tfujs/cpf_metadata` | The single-theme pins, read only when `CPF_LEGACY_PINS=1` |
 
@@ -175,7 +179,9 @@ The deployed API reads its data from pins. Set `CPF_PINS_BOARD=connect` on both 
 
 The grants are manual on both contents. Nothing else differs between the two contents: every other pin name comes from the index.
 
-Startup fails if the API cannot read the index or the reference. A theme whose pins it cannot read — typically because access has not been granted yet — is logged at ERROR and left out of `/themes`; startup fails only when no theme loads. Connect starts API processes on demand, so a new index or a new grant takes effect at the next process start. Restart the content to force it.
+Startup fails if the API cannot read the index or the reference. A theme whose pins it cannot read — typically because access has not been granted yet — is logged at ERROR and left out of `/themes`; startup fails only when no theme loads.
+
+**Reloading.** While it runs, each API process checks the version of the themes index every `CPF_RELOAD_SECONDS` (default 300) and reloads every pin when the version changed, so a sync render needs no restart. It also reloads while a listed theme failed to load last time, so a theme appears within one interval of its grant. A theme whose new pins cannot be read keeps the pins loaded before; if the index or the reference cannot be read, the whole reload is skipped and retried at the next check. Each pin is read at the version the index names (`*_version`), so a theme's observations and metadata always come from the same sync run. An index without versions, written before the sync recorded them, is read at the latest version of each pin. Successful reloads are logged at WARNING, with each theme's `generated_at`.
 
 **Legacy mode.** With `CPF_LEGACY_PINS=1` the API ignores the index and serves the single-theme pins named by `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA` as theme `planet`, with the sector-mean exclusions from `aggregation_exclusions.yaml` (names not in the selection are logged at WARNING and ignored). It exists only so this API can ship before the multi-theme sync job. Without the flag a missing index fails startup; legacy mode is never inferred.
 
@@ -185,7 +191,7 @@ Each step runs on `dev-cpf-api` first, is checked in the DEV app, then is promot
 
 1. Set `CPF_LEGACY_PINS=1` on the content, keeping today's `CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`, then merge the theme-aware API into its branch (`DEV` for `dev-cpf-api`, `main` for `cpf-api`). Set the variable before the merge: the redeploy it triggers fails to start without an index otherwise. Calls without `theme` behave as before.
 2. After the multi-theme sync job has rendered on the same chain: grant the content viewer access to the new pins — on DEV, `dev_cpf_themes`, `dev_cpf_country_reference`, `dev_cpf_observations_planet`, `dev_cpf_metadata_planet`; on PROD, `cpf_themes`, `cpf_observations_planet`, `cpf_metadata_planet` — the existing `cpf_country_reference` grant carries over only if the PROD index's `reference_pin` names the pin `cpf-api` already reads, otherwise grant that too. Set `CPF_PIN_THEMES` (`<sync-owner>/dev_cpf_themes` on DEV, `<sync-owner>/cpf_themes` on PROD); remove `CPF_LEGACY_PINS`; restart. If startup fails after the switch, set `CPF_LEGACY_PINS=1` again and restart — the legacy pins and the legacy `CPF_PIN_*` variables stay in place until the step-6 cleanup.
-3. For each theme added later: it is listed on `DEV` first. After the DEV sync render, grant `dev-cpf-api` viewer access to its two new `dev_*` pins, restart it (then the DEV app) and check; after promotion and the PROD render, do the same for `cpf-api` with the unprefixed pins.
+3. For each theme added later: it is listed on `DEV` first. After the DEV sync render, grant `dev-cpf-api` viewer access to its two new `dev_*` pins, wait for it to reload (up to `CPF_RELOAD_SECONDS`), restart the DEV app and check; after promotion and the PROD render, do the same for `cpf-api` with the unprefixed pins.
 
 # What is this API about
 
@@ -199,7 +205,7 @@ Given a target country, the API answers the question: *how does this country per
 
 | Endpoint | Description |
 |---|---|
-| `GET /themes` | Returns the themes served, in tab order (`theme_id`, `theme_name`, `order`, `generated_at`). A theme whose pins could not be read at startup is absent. |
+| `GET /themes` | Returns the themes served, in tab order (`theme_id`, `theme_name`, `order`, `generated_at`). A theme whose pins have never been readable is absent. |
 | `GET /get_data?country=<ISO3>[&theme=<id>]` | Full analysis for one country in one theme (default `planet`). Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below) and a top-level `theme` echo. 404 if the country has no data in the theme. |
 | `GET /indicators[?theme=<id>]` | Returns one theme's indicators (default `planet`) in list order (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`, `theme`). |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
@@ -239,13 +245,13 @@ The API takes **one** pin name from its configuration — the themes index, `THE
 THEMES_PIN = os.getenv("CPF_PIN_THEMES", "tfujs/cpf_themes")
 ```
 
-Every other name — the shared reference and each theme's observations and metadata — is read from inside the index and used **verbatim**. The [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job writes the index with the names exactly as it wrote the pins: `<owner>/cpf_…` on Connect, bare `cpf_…` on a folder board (pins rejects bare names on Connect and qualified names on a folder board). The default is owner-qualified for Connect; for a local folder board set `CPF_PIN_THEMES=cpf_themes`.
+Every other name — the shared reference and each theme's observations and metadata — is read from inside the index and used **verbatim**, at the version the index names next to it. The [`cpf-data360-sync`](https://github.com/WB-DECIS/cpf-data360-sync) job writes the index with the names exactly as it wrote the pins: `<owner>/cpf_…` on Connect, bare `cpf_…` on a folder board (pins rejects bare names on Connect and qualified names on a folder board). The default is owner-qualified for Connect; for a local folder board set `CPF_PIN_THEMES=cpf_themes`.
 
 The legacy constants `OBS_PIN` / `REF_PIN` / `META_PIN` (`CPF_PIN_OBSERVATIONS` / `CPF_PIN_REFERENCE` / `CPF_PIN_METADATA`, owner-qualified `tfujs/…` defaults) are read only in legacy mode (`CPF_LEGACY_PINS=1`).
 
 ### `main.py` — FastAPI application
 
-Builds the theme registry from pins once at startup (`load_registry(get_board())`) into `_ref` (the shared country reference) and `_themes` (`{theme_id: ThemeSnapshot}`, in tab order), then calls `data_inputs.configure(_ref)` to populate the region/income lookups. Each `/get_data` and `/indicators` request runs on one theme's snapshot, so themes that share a sector name or a `short_name` never mix. Exposes the six endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
+Builds the theme registry from pins at startup (`load_registry(get_board())`), calls `data_inputs.configure()` to populate the region/income lookups, and keeps everything the endpoints serve in one `_State` object, `_state`: the registry (the shared country reference and `{theme_id: ThemeSnapshot}`, in tab order) and the `/themes`, `/regions` and `/income_groups` records. While the server runs, a thread started by the app's lifespan calls `_reload_once()` every `CPF_RELOAD_SECONDS`; when `reload_registry()` returns new pins, it builds a new `_State` and swaps it in as one assignment. Each request reads `_state` once, so it never mixes two loads. Each `/get_data` and `/indicators` request runs on one theme's snapshot, so themes that share a sector name or a `short_name` never mix. Exposes the six endpoints above and uses `_serialize()` to recursively convert numpy/pandas types to JSON-safe Python types.
 
 ### `src/data_inputs.py` — reference parsing & classification
 
@@ -332,14 +338,14 @@ graph TD
         BS["benchmarking_score()"]
     end
 
-    subgraph "startup — pins + configure()"
-        RS["load_registry() (pins)"]
+    subgraph "startup and reloads — pins + configure() into _state"
+        RS["load_registry() / reload_registry() (pins)"]
         CFG["configure()"]
-        TR["_theme_records"]
-        IR["_themes[theme].records"]
-        RR["_region_records"]
-        IGR["_income_group_records"]
-        REFDF["_ref"]
+        TR["_state.theme_records"]
+        IR["_state.registry.themes[theme].records"]
+        RR["_state.region_records"]
+        IGR["_state.income_group_records"]
+        REFDF["_state.registry.ref"]
     end
 
     EP0 --> TR

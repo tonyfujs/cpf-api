@@ -7,8 +7,11 @@ The region/income abbreviation maps come from the autouse configure() fixture
 7-region / 5-income maps survive.
 """
 
+import dataclasses
 import importlib
+import logging
 import sys
+import threading
 
 import numpy as np
 import pandas as pd
@@ -195,7 +198,7 @@ class TestIndicatorsEndpoint:
 
     def test_stored_records_are_not_modified(self, client, main_module):
         client.get("/indicators")
-        assert "theme" not in main_module._themes["planet"].records[0]
+        assert "theme" not in main_module._state.registry.themes["planet"].records[0]
 
     def test_unknown_theme_returns_422(self, client):
         resp = client.get("/indicators", params={"theme": "people"})
@@ -280,15 +283,16 @@ class TestReferenceEndpoints:
         assert {"income_group_id", "income_group_name"} <= set(data[0])
 
     def test_regions_missing_name_is_null(self, client, main_module, monkeypatch):
-        monkeypatch.setattr(main_module, "_region_records",
-                            [{"region_id": "SSF", "region_name": float("nan")}])
+        monkeypatch.setattr(main_module, "_state", dataclasses.replace(
+            main_module._state, region_records=[{"region_id": "SSF", "region_name": float("nan")}]))
         resp = client.get("/regions")
         assert resp.status_code == 200
         assert resp.json() == [{"region_id": "SSF", "region_name": None}]
 
     def test_income_groups_missing_name_is_null(self, client, main_module, monkeypatch):
-        monkeypatch.setattr(main_module, "_income_group_records",
-                            [{"income_group_id": "INX", "income_group_name": float("nan")}])
+        monkeypatch.setattr(main_module, "_state", dataclasses.replace(
+            main_module._state,
+            income_group_records=[{"income_group_id": "INX", "income_group_name": float("nan")}]))
         resp = client.get("/income_groups")
         assert resp.status_code == 200
         assert resp.json() == [{"income_group_id": "INX", "income_group_name": None}]
@@ -296,3 +300,96 @@ class TestReferenceEndpoints:
     def test_countries_single_lookup(self, client):
         data = client.get("/countries", params={"country_code": "PER"}).json()
         assert len(data) == 1 and data[0]["country_code"] == "PER"
+
+
+# ===================================================================
+# Reloading the pins
+# ===================================================================
+
+def _with_registry(state, **changes):
+    """``state`` with its registry's fields replaced by ``changes``."""
+    return dataclasses.replace(state, registry=dataclasses.replace(state.registry, **changes))
+
+
+class TestReload:
+
+    @pytest.fixture(autouse=True)
+    def _restore_state(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "_state", main_module._state)
+
+    def test_reload_swaps_what_every_endpoint_serves(self, client, main_module, monkeypatch):
+        current = main_module._state.registry
+        planet = dataclasses.replace(current.themes["planet"],
+                                     generated_at="2026-10-01T06:00:00+00:00",
+                                     records=current.themes["planet"].records[:1])
+        new = dataclasses.replace(current, themes={"planet": planet}, index_version="v2")
+        monkeypatch.setattr(main_module, "reload_registry", lambda board, registry: new)
+
+        assert main_module._reload_once(None) is True
+
+        assert client.get("/themes").json() == [{
+            "theme_id": "planet", "theme_name": "Planet", "order": 1,
+            "generated_at": "2026-10-01T06:00:00+00:00",
+        }]
+        assert len(client.get("/indicators").json()) == 1
+        assert client.get("/indicators", params={"theme": "infrastructure"}).status_code == 422
+
+    def test_nothing_to_reload_keeps_the_state(self, main_module, monkeypatch):
+        before = main_module._state
+        monkeypatch.setattr(main_module, "reload_registry", lambda board, registry: None)
+
+        assert main_module._reload_once(None) is False
+        assert main_module._state is before
+
+    def test_a_failed_reload_keeps_serving_the_pins_loaded_before(
+            self, client, main_module, monkeypatch, caplog):
+        before = main_module._state
+
+        def unreachable(board, registry):
+            raise RuntimeError("Connect is down")
+
+        monkeypatch.setattr(main_module, "reload_registry", unreachable)
+        with caplog.at_level(logging.ERROR, logger="main"):
+            assert main_module._reload_once(None) is False
+
+        assert main_module._state is before
+        assert "Pin reload failed" in caplog.text
+        assert len(client.get("/themes").json()) == 2
+
+    def test_region_maps_are_refilled_only_when_the_reference_changes(
+            self, main_module, monkeypatch):
+        configured = []
+        monkeypatch.setattr(src.data_inputs, "configure", lambda ref: configured.append(ref))
+        current = dataclasses.replace(main_module._state.registry, reference_version="r1")
+
+        main_module._build_state(dataclasses.replace(current, index_version="v2"), previous=current)
+        assert configured == []
+        main_module._build_state(dataclasses.replace(current, reference_version="r2"),
+                                 previous=current)
+        assert len(configured) == 1
+
+    def test_the_server_runs_the_reload_thread(self, main_module, monkeypatch):
+        from fastapi.testclient import TestClient
+        checked = threading.Event()
+        monkeypatch.setattr(main_module, "RELOAD_SECONDS", 0.01)
+        monkeypatch.setattr(main_module, "_state",
+                            _with_registry(main_module._state, index_version="v1"))
+        monkeypatch.setattr(main_module, "_reload_once", lambda board: checked.set())
+
+        with TestClient(main_module.app):
+            assert checked.wait(5)
+            thread = next(t for t in threading.enumerate() if t.name == "pin-reload")
+        thread.join(5)
+
+        assert not thread.is_alive()
+
+    @pytest.mark.parametrize("seconds,index_version", [(0, "v1"), (0.01, None)])
+    def test_no_reload_thread_when_turned_off_or_in_legacy_mode(
+            self, main_module, monkeypatch, seconds, index_version):
+        from fastapi.testclient import TestClient
+        monkeypatch.setattr(main_module, "RELOAD_SECONDS", seconds)
+        monkeypatch.setattr(main_module, "_state",
+                            _with_registry(main_module._state, index_version=index_version))
+
+        with TestClient(main_module.app):
+            assert "pin-reload" not in [t.name for t in threading.enumerate()]
