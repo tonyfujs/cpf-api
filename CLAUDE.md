@@ -54,11 +54,12 @@ Indicator metadata (`{short_name: {direction, sector, full_name, sub_category, l
 - `classify_relative_performance`
 
 **`src/analysis.py`** – single orchestration entry point:
-- `preprocess_data(data, ref, country_code, indicators, indicator_metadata, aggregation_exclusions)` → dict of 4 DataFrames
-  - `"values"` – country value + group means at country best year
+- `preprocess_data(data, ref, country_code, indicators, indicator_metadata, aggregation_exclusions)` → dict of 5 DataFrames
+  - `"values"` – country value + group and world means at country best year
   - `"percentile_rank"` – global PR + group-mean PRs at country best year
   - `"percentile_rank_sector_mean"` – sub-category-weighted sector means of PR columns (0-100)
   - `"distance"` – benchmarking scores (income_group + region)
+  - `"peer_values"` – every country's value and percentile rank at country best year (the pool behind the means)
 
 **`main.py`** – FastAPI app:
 - Loads the theme registry once at startup (`load_registry(get_board())`) into `_ref` and `_themes` (`{theme_id: ThemeSnapshot}`, in tab order), then calls `data_inputs.configure(_ref)` once

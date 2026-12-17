@@ -200,7 +200,7 @@ Given a target country, the API answers the question: *how does this country per
 | Endpoint | Description |
 |---|---|
 | `GET /themes` | Returns the themes served, in tab order (`theme_id`, `theme_name`, `order`, `generated_at`). A theme whose pins could not be read at startup is absent. |
-| `GET /get_data?country=<ISO3>[&theme=<id>]` | Full analysis for one country in one theme (default `planet`). Computes all benchmark comparisons (income group **and** region) in a single call. Returns four result sets (see below) and a top-level `theme` echo. 404 if the country has no data in the theme. |
+| `GET /get_data?country=<ISO3>[&theme=<id>]` | Full analysis for one country in one theme (default `planet`). Computes all benchmark comparisons (income group **and** region) in a single call. Returns five result sets (see below) and a top-level `theme` echo. 404 if the country has no data in the theme. |
 | `GET /indicators[?theme=<id>]` | Returns one theme's indicators (default `planet`) in list order (`short_name`, `full_name`, `sector`, `direction`, `sub_category`, `label`, `theme`). |
 | `GET /regions` | Returns the region abbreviation table (`region_id`, `region_name`). |
 | `GET /income_groups` | Returns the income group abbreviation table (`income_group_id`, `income_group_name`). |
@@ -210,14 +210,15 @@ An unknown `theme` on `/get_data` or `/indicators` returns **422** with `{"detai
 
 ### `/get_data` output
 
-The endpoint takes a country code and an optional theme, and computes comparisons against **both** income group and region in one response. It returns a JSON object with a `theme` key (the theme served) and four tables:
+The endpoint takes a country code and an optional theme, and computes comparisons against **both** income group and region in one response. It returns a JSON object with a `theme` key (the theme served) and five tables:
 
 | Key | Description |
 |---|---|
-| `values` | The country's raw indicator value alongside mean raw values for both income group **and** region peers, at the country's best data year. Includes indicator `label` metadata. |
+| `values` | The country's raw indicator value alongside mean raw values for both income group **and** region peers, and for every country with data (`group_mean_world`), at the country's best data year. Includes indicator `label` metadata. |
 | `percentile_rank` | The country's percentile rank plus group-mean percentile ranks for all four income groups and the country's region, at the country's best year. Includes `sub_category` and `label` fields. |
 | `percentile_rank_sector_mean` | Sub-category-weighted sector-level mean percentile ranks (0–100 scale). Includes `income_group` (3-letter code) and `country_relative_performance` classification (`beat_both`, `beat_region`, `beat_income_group`, or `beat_none`). |
 | `distance` | Benchmarking scores (0–1) for each indicator, computed for **both** `income_group` and `region` benchmark types (two rows per indicator). |
+| `peer_values` | The pool behind the means and ranks: one row per indicator and country with data, at the selected country's best year (`indicator_short`, `country_code`, `value`, `percentile_rank`, `region_code`, `income_group_code`). The selected country is one of the rows; unclassified (`INX`) countries are included. An indicator the selected country has no best year for has no rows. By far the largest table: about 0.9 MB of JSON for Planet. |
 
 Scores and ranks always account for indicator polarity: for "lower is better" indicators (e.g. GHG emissions), rankings are inverted so that a high score still means good performance.
 
@@ -434,7 +435,7 @@ Sub-category-weighted sector means are computed across percentile ranks (average
 
 **Step 8 — Final response** (`preprocess_data`)
 
-The above values feed into the four output keys:
+The above values feed into the first four output keys; the fifth, `peer_values`, is the pool they were computed from:
 - `values` — Jordan's `country_value = 0.72` plus mean raw values for both UMC and MEA peer groups.
 - `percentile_rank` — Jordan's `country_pr = 75.6` plus group-mean PRs for all four income groups and MEA.
 - `percentile_rank_sector_mean` — sub-category-weighted sector PRs (0–100), plus the `country_relative_performance` tag.

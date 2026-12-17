@@ -115,12 +115,13 @@ def get_data(
     """
     Run the full analysis for one country in one theme.
 
-    Returns a JSON object with the theme served and four tables:
+    Returns a JSON object with the theme served and five tables:
     - **theme** – the theme id, echoed
-    - **values** – country value + group means at country best year
+    - **values** – country value + group and world means at country best year
     - **percentile_rank** – global PR + group-mean PRs at country best year
     - **percentile_rank_sector_mean** – sub-category-weighted sector means of PR columns (0-100)
     - **distance** – benchmarking scores (income_group + region)
+    - **peer_values** – every country's value and percentile rank at country best year
     """
     snap = _get_theme(theme)
     available = snap.data["country_code"].dropna().unique().tolist()

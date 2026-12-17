@@ -208,10 +208,20 @@ class TestGetDataEndpoint:
     def test_returns_200(self, client):
         assert client.get("/get_data", params={"country": "PER"}).status_code == 200
 
-    def test_response_has_four_tables_and_the_theme_echo(self, client):
+    def test_response_has_five_tables_and_the_theme_echo(self, client):
         resp = client.get("/get_data", params={"country": "PER"})
         assert set(resp.json()) == {
             "theme", "values", "percentile_rank", "percentile_rank_sector_mean", "distance",
+            "peer_values",
+        }
+
+    def test_peer_values_are_json_records(self, client):
+        peers = client.get("/get_data", params={"country": "PER"}).json()["peer_values"]
+        per = [r for r in peers if r["country_code"] == "PER"]
+        assert len(per) == 2
+        assert set(per[0]) == {
+            "indicator_short", "country_code", "value", "percentile_rank",
+            "region_code", "income_group_code",
         }
 
     def test_without_theme_returns_todays_planet_response_plus_echo(
