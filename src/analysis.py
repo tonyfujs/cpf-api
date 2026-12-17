@@ -8,11 +8,12 @@ Single entry point
     preprocess_data(data, ref, country_code, indicators,
                     indicator_metadata, aggregation_exclusions)
 
-Returns a dict of four DataFrames:
-    "values"                     — country value + group means at country best year
+Returns a dict of five DataFrames:
+    "values"                     — country value + group and world means at country best year
     "percentile_rank"            — global PR + group-mean PRs at country best year
     "percentile_rank_sector_mean"— sub-category-weighted sector means of PR columns (0-100)
     "distance"                   — benchmarking scores (income_group + region)
+    "peer_values"                — every country's value and PR at country best year
 """
 
 from __future__ import annotations
@@ -130,7 +131,7 @@ def preprocess_data(
     Run the full analysis for one country.
 
     Returns dict with keys: "values", "percentile_rank",
-    "percentile_rank_sector_mean", "distance".
+    "percentile_rank_sector_mean", "distance", "peer_values".
     """
 
     # ── Step 0: Validate indicators exist in data ─────────────────────────
@@ -180,6 +181,11 @@ def preprocess_data(
         else:
             group_mean_reg = None
 
+        # World mean: every country in the pool, whatever its classification
+        group_mean_world = (
+            round(float(pool_df["value"].mean()), 6) if not pool_df.empty else None
+        )
+
         values_rows.append({
             "sector": meta["sector"],
             "indicator_short": ind,
@@ -190,6 +196,7 @@ def preprocess_data(
             "country_value": round(country_val, 6) if country_val is not None else None,
             "group_mean_income_group": group_mean_ig,
             "group_mean_region": group_mean_reg,
+            "group_mean_world": group_mean_world,
         })
 
     # ── Step 3: Build "percentile_rank" ────────────────────────────────────
@@ -305,6 +312,36 @@ def preprocess_data(
                 "benchmark_score": score,
             })
 
+    # ── Step 6: Build "peer_values" ────────────────────────────────────────
+    # The pool behind the means and ranks above: one row per indicator and
+    # country, at the focal country's best year. Indicators the focal country
+    # has no best year for are left out.
+    peer_frames: list[pd.DataFrame] = []
+    for ind in indicators:
+        _, pool_df, cby = cache[ind]
+        if cby is None or pool_df.empty:
+            continue
+        ranks = pr_table.loc[
+            pr_table["indicator_short"] == ind, ["country_code", "percentile_rank"]
+        ]
+        peer_frames.append(
+            pool_df.merge(ranks, on="country_code", how="left")
+            .assign(indicator_short=ind)
+        )
+
+    if peer_frames:
+        df_peers = (
+            pd.concat(peer_frames, ignore_index=True)[[
+                "indicator_short", "country_code", "value", "percentile_rank",
+                "region_code", "income_group_code",
+            ]]
+            .round({"value": 6, "percentile_rank": 6})
+            .sort_values(["indicator_short", "country_code"])
+            .reset_index(drop=True)
+        )
+    else:
+        df_peers = pd.DataFrame()
+
     # ── Assemble results ──────────────────────────────────────────────────
     df_values = _to_df(values_rows, ["sector", "indicator_short"])
     df_distance = _to_df(distance_rows, ["sector", "indicator_short", "benchmark_type"])
@@ -314,4 +351,5 @@ def preprocess_data(
         "percentile_rank": df_pr,
         "percentile_rank_sector_mean": df_sector_means,
         "distance": df_distance,
+        "peer_values": df_peers,
     }
